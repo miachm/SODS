@@ -14,18 +14,18 @@ A simple Java library for reading and writing ODS (OpenDocument Spreadsheet) fil
 <dependency>
     <groupId>com.github.miachm.sods</groupId>
     <artifactId>SODS</artifactId>
-    <version>1.10.1</version>
+    <version>1.10.2</version>
 </dependency>
 ```
 ### Gradle Kotlin DSL
 ```kotlin
-implementation("com.github.miachm.sods:SODS:1.10.1")
+implementation("com.github.miachm.sods:SODS:1.10.2")
 ```
 ### Gradle Groovy DSL
 ```groovy
-implementation 'com.github.miachm.sods:SODS:1.10.1'
+implementation 'com.github.miachm.sods:SODS:1.10.2'
 ```
-### [Other Dependency Management](https://search.maven.org/artifact/com.github.miachm.sods/SODS/1.10.1/jar)
+### [Other Dependency Management](https://search.maven.org/artifact/com.github.miachm.sods/SODS/1.10.2/jar)
 
 ## Docs
 You can access the javadocs [here](https://miachm.github.io/SODS/)
