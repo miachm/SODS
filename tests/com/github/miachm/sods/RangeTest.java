@@ -1,6 +1,8 @@
 package com.github.miachm.sods;
 
 import static java.util.Arrays.asList;
+import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.fail;
 import static org.testng.AssertJUnit.assertEquals;
 import static org.testng.AssertJUnit.assertNull;
@@ -32,6 +34,42 @@ public class RangeTest {
         for (Object[] row : values)
             for (Object value : row)
                 assertNull(value);
+    }
+
+    @Test
+    public void editingLastRowOfRepeatedBlockOnlyChangesThatRow() {
+        Sheet valuesSheet = new Sheet("Values", 4, 1);
+        valuesSheet.getRange(3, 0).setValue("x");
+        assertTrue(java.util.Arrays.deepEquals(valuesSheet.getRange(0, 0, 4, 1).getValues(),
+                new Object[][]{{null}, {null}, {null}, {"x"}}));
+
+        Sheet formulasSheet = new Sheet("Formulas", 4, 1);
+        formulasSheet.getRange(3, 0).setFormula("=1+1");
+        assertTrue(java.util.Arrays.deepEquals(formulasSheet.getRange(0, 0, 4, 1).getFormulas(),
+                new String[][]{{null}, {null}, {null}, {"=1+1"}}));
+
+        Sheet stylesSheet = new Sheet("Styles", 4, 1);
+        Style style = new Style();
+        style.setBold(true);
+        stylesSheet.getRange(3, 0).setStyle(style);
+        Style[][] styles = stylesSheet.getRange(0, 0, 4, 1).getStyles();
+        assertEquals(styles[0][0], new Style());
+        assertEquals(styles[1][0], new Style());
+        assertEquals(styles[2][0], new Style());
+        assertEquals(styles[3][0], style);
+
+        Sheet clearSheet = new Sheet("Clear", 4, 1);
+        clearSheet.getRange(0, 0, 4, 1).setValue("x");
+        clearSheet.getRange(3, 0).clear();
+        assertTrue(java.util.Arrays.deepEquals(clearSheet.getRange(0, 0, 4, 1).getValues(),
+                new Object[][]{{"x"}, {"x"}, {"x"}, {null}}));
+
+        Sheet mergeSheet = new Sheet("Merge", 4, 2);
+        mergeSheet.getRange(3, 0, 1, 2).merge();
+        assertFalse(mergeSheet.getRange(0, 0).isPartOfMerge());
+        assertFalse(mergeSheet.getRange(1, 0).isPartOfMerge());
+        assertFalse(mergeSheet.getRange(2, 0).isPartOfMerge());
+        assertTrue(mergeSheet.getRange(3, 0).isPartOfMerge());
     }
 
     @Test

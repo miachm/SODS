@@ -640,13 +640,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     }
 
     Cell getCell(int row,int column){
-        Row item;
-        if (row == numRows-1) {
-            item = rows.get(rows.size()-1);
-        }
-        else {
-            item = getFieldForEditing(rows, Row::new, row);
-        }
+        Row item = getFieldForEditing(rows, Row::new, row);
         return getFieldForEditing(item.cells, Cell::new, column);
     }
 
