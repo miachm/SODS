@@ -366,9 +366,12 @@ class SheetParser {
                     }
                 }
             } else if (instance.getTag().equals("text:p")) {
-                instance = instance.nextElement(XmlReaderInstance.CHARACTERS);
                 if (msg.length() > 0) msg.append("\n");
-                if (instance != null) msg.append(instance.getContent());
+                XmlReaderInstance characters;
+                while ((characters = instance.nextElement(XmlReaderInstance.CHARACTERS)) != null) {
+                    String content = characters.getContent();
+                    if (content != null) msg.append(content);
+                }
             }
         }
 

@@ -478,6 +478,46 @@ public class SpreadSheetTest {
     }
 
     @Test
+    public void testAnnotationDateWithZeroSecondsRoundtrips() throws Exception {
+        // Regression: a timestamp whose seconds and nanoseconds are both zero used to be written as
+        // "2000-01-01T00:00" (LocalDateTime::toString drops the seconds), which LibreOffice failed to
+        // parse, replacing it with the current date.
+        LocalDateTime midnight = LocalDateTime.of(2000, 1, 1, 0, 0, 0, 0);
+
+        SpreadSheet spread = new SpreadSheet();
+        Sheet sheet = new Sheet("Test", 1, 1);
+        sheet.getRange(0, 0).setAnnotation(new OfficeAnnotation("Blub", midnight));
+        spread.appendSheet(sheet);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        spread.save(out);
+
+        SpreadSheet loaded = new SpreadSheet(new ByteArrayInputStream(out.toByteArray()));
+        OfficeAnnotation annotation = loaded.getSheet(0).getRange(0, 0).getAnnotation();
+
+        assertEquals(midnight, annotation.getLastModified());
+    }
+
+    @Test
+    public void testDateValueWithZeroSecondsRoundtrips() throws Exception {
+        // Same root cause as the annotation date: an office:date-value with zero seconds/nanoseconds
+        // must still be written with the seconds component.
+        LocalDateTime midnight = LocalDateTime.of(2000, 1, 1, 0, 0, 0, 0);
+
+        SpreadSheet spread = new SpreadSheet();
+        Sheet sheet = new Sheet("Test", 1, 1);
+        sheet.getRange(0, 0).setValue(midnight);
+        spread.appendSheet(sheet);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        spread.save(out);
+
+        SpreadSheet loaded = new SpreadSheet(new ByteArrayInputStream(out.toByteArray()));
+
+        assertEquals(midnight, loaded.getSheet(0).getRange(0, 0).getValue());
+    }
+
+    @Test
     public void testSortSheets() throws Exception {
         SpreadSheet spread = generateAnUnsortedSpreadsheet();
         spread.sortSheets();

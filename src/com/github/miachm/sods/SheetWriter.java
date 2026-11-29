@@ -289,7 +289,7 @@ class SheetWriter {
             out.writeStartElement(OFFICE, "annotation");
             if (annotation.getLastModified() != null) {
                 out.writeStartElement(METADATA,  "date");
-                out.writeCharacters(annotation.getLastModified().toString());
+                out.writeCharacters(annotation.getLastModified().format(Dates.ISO_LOCAL_DATE_TIME_WITH_SECONDS));
                 out.writeEndElement();
             }
             if (annotation.getMsg() != null) {

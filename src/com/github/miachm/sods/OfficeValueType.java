@@ -105,7 +105,7 @@ enum OfficeValueType {
         public void write(Object value, XMLStreamWriter writer) throws XMLStreamException {
             if (value instanceof LocalDateTime) {
                 writer.writeAttribute(OFFICE, "value-type", getId());
-                writer.writeAttribute(OFFICE, "date-value", ((LocalDateTime) value).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+                writer.writeAttribute(OFFICE, "date-value", ((LocalDateTime) value).format(Dates.ISO_LOCAL_DATE_TIME_WITH_SECONDS));
             } else if (value instanceof LocalDate) {
                 writer.writeAttribute(OFFICE, "value-type", getId());
                 writer.writeAttribute(OFFICE, "date-value", ((LocalDate) value).format(DateTimeFormatter.ISO_LOCAL_DATE));

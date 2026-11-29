@@ -89,6 +89,25 @@ public class OfficeAnnotationsTest {
         assertEquals(range.getAnnotation(), new OfficeAnnotation("Hello\nNice\n\nWorld", null));
     }
 
+    @Test
+    public void annotationTextContainingAmpersandRoundTrips() throws IOException {
+        String[] comments = {"very good", "bad & bad"};
+        Sheet sheet = new Sheet("A", comments.length, 1);
+        for (int i = 0; i < comments.length; i++) {
+            sheet.getRange(i, 0).setAnnotation(new OfficeAnnotation(comments[i], null));
+        }
+
+        SpreadSheet spreadSheet = new SpreadSheet();
+        spreadSheet.appendSheet(sheet);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        spreadSheet.save(output);
+
+        SpreadSheet loaded = new SpreadSheet(new ByteArrayInputStream(output.toByteArray()));
+        for (int i = 0; i < comments.length; i++) {
+            assertEquals(loaded.getSheet(0).getRange(i, 0).getAnnotation().getMsg(), comments[i]);
+        }
+    }
+
     private static String readContentXml(byte[] ods) throws IOException {
         ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(ods));
         try {
