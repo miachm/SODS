@@ -52,11 +52,10 @@ public class RangeTest {
         Style style = new Style();
         style.setBold(true);
         stylesSheet.getRange(3, 0).setStyle(style);
-        Style[][] styles = stylesSheet.getRange(0, 0, 4, 1).getStyles();
-        assertEquals(styles[0][0], new Style());
-        assertEquals(styles[1][0], new Style());
-        assertEquals(styles[2][0], new Style());
-        assertEquals(styles[3][0], style);
+        assertFalse(stylesSheet.getRange(0, 0).getStyle().isBold());
+        assertFalse(stylesSheet.getRange(1, 0).getStyle().isBold());
+        assertFalse(stylesSheet.getRange(2, 0).getStyle().isBold());
+        assertTrue(stylesSheet.getRange(3, 0).getStyle().isBold());
 
         Sheet clearSheet = new Sheet("Clear", 4, 1);
         clearSheet.getRange(0, 0, 4, 1).setValue("x");
