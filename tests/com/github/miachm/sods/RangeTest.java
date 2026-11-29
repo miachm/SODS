@@ -52,11 +52,10 @@ public class RangeTest {
         Style style = new Style();
         style.setBold(true);
         stylesSheet.getRange(3, 0).setStyle(style);
-        Style[][] styles = stylesSheet.getRange(0, 0, 4, 1).getStyles();
-        assertEquals(styles[0][0], new Style());
-        assertEquals(styles[1][0], new Style());
-        assertEquals(styles[2][0], new Style());
-        assertEquals(styles[3][0], style);
+        assertFalse(stylesSheet.getRange(0, 0).getStyle().isBold());
+        assertFalse(stylesSheet.getRange(1, 0).getStyle().isBold());
+        assertFalse(stylesSheet.getRange(2, 0).getStyle().isBold());
+        assertTrue(stylesSheet.getRange(3, 0).getStyle().isBold());
 
         Sheet clearSheet = new Sheet("Clear", 4, 1);
         clearSheet.getRange(0, 0, 4, 1).setValue("x");
@@ -1087,6 +1086,44 @@ public class RangeTest {
         assertEquals(values[2][1], 7);
         assertEquals(values[2][2], 7);
         assertEquals(values[2][3], 7);
+    }
+
+    @Test
+    public void testSetValueOnLastRowOfRepeatedBlock() throws Exception {
+        Sheet sheet = new Sheet("A", 4, 1);
+        sheet.getRange(3, 0).setValue("x");
+
+        assertNull(sheet.getRange(2, 0).getValue());
+        assertEquals(sheet.getRange(3, 0).getValue(), "x");
+    }
+
+    @Test
+    public void testSetFormulaOnLastRowOfRepeatedBlock() throws Exception {
+        Sheet sheet = new Sheet("A", 4, 1);
+        sheet.getRange(3, 0).setFormula("=A1");
+
+        assertNull(sheet.getRange(2, 0).getFormula());
+        assertEquals(sheet.getRange(3, 0).getFormula(), "=A1");
+    }
+
+    @Test
+    public void testSetStyleOnLastRowOfRepeatedBlock() throws Exception {
+        Sheet sheet = new Sheet("A", 4, 1);
+        Style style = new Style();
+        style.setBold(true);
+        sheet.getRange(3, 0).setStyle(style);
+
+        assertEquals(sheet.getRange(2, 0).getStyle(), new Style());
+        assertEquals(sheet.getRange(3, 0).getStyle(), style);
+    }
+
+    @Test
+    public void testMergeOnLastRowOfRepeatedBlock() throws Exception {
+        Sheet sheet = new Sheet("A", 4, 2);
+        sheet.getRange(3, 0, 1, 2).merge();
+
+        assertEquals(sheet.getRange(0, 0, 3, 2).getMergedCells().length, 0);
+        assertEquals(sheet.getRange(3, 0, 1, 2).getMergedCells().length, 1);
     }
 
     @Test
