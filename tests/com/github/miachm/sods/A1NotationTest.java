@@ -131,4 +131,21 @@ public class A1NotationTest {
 
         return result.toString();
     }
+
+    @Test
+    public void lowercaseLetters() {
+        assertEquals(generateSheet(3).getRange("b2").getColumn(), 1);
+    }
+
+    @Test
+    public void malformedReferences() {
+        Sheet sheet = generateSheet(3);
+        for (String bad : new String[]{"1B", "A", "A0", "A1B", "\u00c41", "ZZZZZZZ1", "A99999999999", "A1:", ":A1"}) {
+            try {
+                sheet.getRange(bad);
+                fail("accepted " + bad);
+            } catch (IllegalArgumentException expected) {
+            }
+        }
+    }
 }
