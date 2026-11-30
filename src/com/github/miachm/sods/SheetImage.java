@@ -242,4 +242,17 @@ public class SheetImage {
     byte[] getDataInternal() {
         return data;
     }
+
+    /** Copy; the image bytes are shared, as they are never changed in place. */
+    SheetImage copy() {
+        SheetImage copy = new SheetImage(path, mimeType, data);
+        copy.name = name;
+        copy.width = width;
+        copy.height = height;
+        copy.x = x;
+        copy.y = y;
+        copy.anchorRow = anchorRow;
+        copy.anchorColumn = anchorColumn;
+        return copy;
+    }
 }

@@ -541,4 +541,33 @@ public class Chart {
     public void setShowWall(boolean showWall) {
         this.showWall = showWall;
     }
+
+    /** Deep copy, not attached to a sheet; series are re-parented to the copy. */
+    Chart copy() {
+        Chart copy = new Chart();
+        copy.type = type;
+        copy.title = title;
+        copy.footer = footer;
+        copy.legend = legend;
+        copy.data.addAll(data);
+        copy.categories.addAll(categories);
+        copy.categoriesRangeAddress = categoriesRangeAddress;
+        for (ChartSeries s : series) {
+            copy.addSeries(s.copy());
+        }
+        copy.width = width;
+        copy.height = height;
+        copy.x = x;
+        copy.y = y;
+        copy.xAxisLabel = xAxisLabel;
+        copy.yAxisLabel = yAxisLabel;
+        copy.displayLabel = displayLabel;
+        copy.style.copyFrom(style);
+        copy.plotAreaStyle.copyFrom(plotAreaStyle);
+        copy.wallStyle.copyFrom(wallStyle);
+        copy.xAxis.setStyle(xAxis.getStyle());
+        copy.yAxis.setStyle(yAxis.getStyle());
+        copy.showWall = showWall;
+        return copy;
+    }
 }

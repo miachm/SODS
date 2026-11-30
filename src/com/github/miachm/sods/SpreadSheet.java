@@ -19,8 +19,8 @@ import java.util.stream.Stream;
 
 public class SpreadSheet implements Cloneable {
 
-    private final List<Sheet> sheets = new ArrayList<Sheet>();
-    private final MacroRegistry macroRegistry = new MacroRegistry();
+    private List<Sheet> sheets = new ArrayList<Sheet>();
+    private MacroRegistry macroRegistry = new MacroRegistry();
     private String documentPassword;
 
     /**
@@ -367,10 +367,24 @@ public class SpreadSheet implements Cloneable {
         return sheets.hashCode();
     }
 
+    /**
+     * Deep copy of every sheet and macro.
+     *
+     * @throws CloneNotSupportedException never; kept for compatibility
+     */
     @Override
     public Object clone() throws CloneNotSupportedException
     {
-        return super.clone();
+        SpreadSheet copy = (SpreadSheet) super.clone();
+        copy.sheets = new ArrayList<>(sheets.size());
+        for (Sheet sheet : sheets) {
+            copy.sheets.add((Sheet) sheet.clone());
+        }
+        copy.macroRegistry = new MacroRegistry();
+        for (Macro macro : macroRegistry.getMacros()) {
+            copy.macroRegistry.addMacro(macro.clone());
+        }
+        return copy;
     }
 
     @Override
