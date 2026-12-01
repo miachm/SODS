@@ -157,7 +157,8 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
             pair.second = 0;
         }
 
-        while (howmany > 0) {
+        // a row may store fewer cells than there are columns
+        while (howmany > 0 && pair.first < fields.size()) {
             T item = fields.get(pair.first);
             if (howmany < item.num_repeated) {
                 item.num_repeated -= howmany;

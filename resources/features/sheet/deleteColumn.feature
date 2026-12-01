@@ -45,3 +45,11 @@ Feature: Delete a column in a sheet
       | num_columns | index |
       | 1           | 3     |
       | 4           | 1     |
+
+  Scenario: Delete columns from an inserted row, which stores no cells
+    Given a sheet "A", size 1x1
+    When the client inserts a row before the index 1
+    When the client inserts 2 columns before the index 1
+    When the client deletes 2 columns on the index 1
+    Then the number of rows is 2
+    And the number of columns is 1
