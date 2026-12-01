@@ -239,14 +239,17 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
                 index -= item.num_repeated;
             }
             else {
+                if (index == 0) {
+                    fields.add(i, value);
+                    return;
+                }
+                // [first index entries] value [rest]
                 int cnt = item.num_repeated;
-                item.num_repeated = item.num_repeated - index;
-                fields.add(i, value);
-
-                T other = (T) item.clone();
-                other.num_repeated = cnt - item.num_repeated;
-                if (other.num_repeated > 0)
-                    fields.add(i+1, other);
+                item.num_repeated = index;
+                fields.add(i + 1, value);
+                T rest = (T) item.clone();
+                rest.num_repeated = cnt - index;
+                fields.add(i + 2, rest);
                 return;
             }
         }

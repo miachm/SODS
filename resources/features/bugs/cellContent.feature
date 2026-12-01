@@ -67,3 +67,23 @@ Feature: Bugs related to invalid cell value content in SODS
       | x       |
       | x       |
       | changed |
+
+  Scenario: Inserting a column inside repeated cells put it at the start of the run
+    When load a spreadsheet from the resource "repeatedCellsAndRows"
+    When get the first sheet
+    When the client inserts a column before the index 2
+    Then the cell values are:
+      | Name | v |  | v | v | v | Total |
+
+  Scenario: Inserting a row inside repeated rows put it at the start of the run
+    When load a spreadsheet from the resource "repeatedCellsAndRows"
+    When get the first sheet
+    When the client inserts a row before the index 3
+    Then the cell values are:
+      | Name  |
+      | v     |
+      | v     |
+      |       |
+      | v     |
+      | v     |
+      | Total |
