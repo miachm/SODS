@@ -1,5 +1,4 @@
-# This workflow will build a package using Maven and then publish it to GitHub packages when a release is created
-# For more information see: https://github.com/actions/setup-java/blob/main/docs/advanced-usage.md#apache-maven-with-a-settings-path
+# Publishes a release to Maven Central, then tags the commit that holds its version and creates a GitHub release.
 
 name: Maven Package
 
@@ -13,12 +12,16 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.event.inputs.releaseversion }} # used through env, not pasted into scripts
     permissions:
       contents: write
       packages: write
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0 # tags, for the README update
     - name: Set up Maven Central Repository
       uses: actions/setup-java@v4
       with:
@@ -31,43 +34,40 @@ jobs:
           server-password: MAVEN_PASSWORD
           gpg-private-key: ${{ secrets.OSSHR_GPG_SECRET_KEY }}
           gpg-passphrase: MAVEN_GPG_PASSPHRASE
-        
-    - name: Set projects Maven version to GitHub Action GUI set version
-      run: mvn versions:set "-DnewVersion=${{ github.event.inputs.releaseversion }}"
-      
-    - name: Publish toMaven repository
+
+    # Commit the version before building, so the tag holds the pom.xml that is published
+    - name: Commit release version
+      run: |
+        mvn -B versions:set -DgenerateBackupPoms=false "-DnewVersion=$VERSION"
+        sed -i "s/$(git describe --tags --abbrev=0 | cut -c 2-)/$VERSION/g" README.md
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git commit -am "Release $VERSION"
+
+    - name: Publish to Maven repository
       run: mvn deploy --batch-mode --no-transfer-progress -P Release -Dgpg.passphrase=${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}
       env:
           MAVEN_USERNAME: ${{ secrets.OSSRH_USERNAME }}
           MAVEN_PASSWORD: ${{ secrets.OSSRH_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}
           MAVEN_OPTS: "-Djava.net.preferIPv4Stack=true -Dmaven.wagon.http.retryHandler.count=5"
-          
-    - name: Update readme.md
-      run: git fetch --unshallow; git pull; sed -i "s/$(git describe --tags --abbrev=0 | cut -c 2-)/${{ github.event.inputs.releaseversion }}/g" README.md
-          
-    - uses: stefanzweifel/git-auto-commit-action@v4
-      with:
-        commit_message: Update POM version
-        file_pattern: 'docs pom.xml README.md'
-        
-    - name: Create GitHub Release
-      id: create_release
-      uses: actions/create-release@v1
-      env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-          tag_name: "v${{ github.event.inputs.releaseversion }}"
-          release_name: "v${{ github.event.inputs.releaseversion }}"
-          body: |
-            Grab the new version from Maven central:
 
-            ```
-              <dependency>
-                  <groupId>com.github.miachm.sods</groupId>
-                  <artifactId>SODS</artifactId>
-                  <version>${{ github.event.inputs.releaseversion }}</version>
-              </dependency>
-            ```
-          draft: false
-          prerelease: false
+    - name: Tag and push the release commit
+      run: |
+        git tag "v$VERSION"
+        git push origin "v$VERSION"
+        git push origin "HEAD:${{ github.ref_name }}"
+
+    - name: Create GitHub Release
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        gh release create "v$VERSION" --title "v$VERSION" --notes "Grab the new version from Maven central:
+
+        \`\`\`
+          <dependency>
+              <groupId>com.github.miachm.sods</groupId>
+              <artifactId>SODS</artifactId>
+              <version>$VERSION</version>
+          </dependency>
+        \`\`\`"
