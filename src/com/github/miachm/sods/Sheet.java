@@ -1295,8 +1295,15 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
             return;
         checkRowRange(row);
         checkRowRange(row + numRows - 1);
-        if (numRows == 1 && row == (rows.size() - 1)) {
-            rows.get(rows.size()-1).row_style.setHeight(height);
+        if (numRows == 1 && row == this.numRows - 1) {
+            // fast path for the last row
+            int last = rows.size() - 1;
+            Row item = rows.get(last);
+            if (item.num_repeated > 1) {
+                splitField(rows, last, item.num_repeated - 1);
+                item = rows.get(last + 1);
+            }
+            item.row_style.setHeight(height);
         }
         else {
             List<Row> list = getFieldForEditingRange(rows, Row::new, row, numRows);
