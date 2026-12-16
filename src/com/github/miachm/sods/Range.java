@@ -214,6 +214,18 @@ public class Range {
     }
 
     /**
+     * Get the smallest part of this range holding a value, formula, annotation or link,
+     * as {@link Sheet#getUsedRange()} does. Each call walks the sheet's rows from the top,
+     * so for many rows call it once on the sheet and read that range's values.
+     *
+     * @return The used part of this range, or null if it holds no content
+     */
+    public Range getUsedRange() {
+        int[] b = sheet.usedBounds(row_init, numrows, column_init, numcolumns);
+        return b == null ? null : new Range(sheet, b[0], b[2], b[1] - b[0] + 1, b[3] - b[2] + 1);
+    }
+
+    /**
      * Returns the value of the top-left cell in the range.
      * The values could be String, Float, Integer, OfficeCurrency, OfficePercentage or a LocalDate
      * Empty cells returns a null object
