@@ -1,3 +1,6 @@
+// SPDX-FileType: SOURCE
+// SPDX-License-Identifier: Unlicense
+
 package com.github.miachm.sods;
 
 import org.testng.annotations.Test;
