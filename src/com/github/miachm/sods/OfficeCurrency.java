@@ -2,6 +2,7 @@ package com.github.miachm.sods;
 
 import java.text.NumberFormat;
 import java.util.Currency;
+import java.util.Objects;
 
 /**
  * This class represents a Currency in a Spreadsheet
@@ -58,8 +59,12 @@ public class OfficeCurrency {
 
         OfficeCurrency that = (OfficeCurrency) o;
 
-		if (currency != null && that.currency != null ? !currency.getCurrencyCode().equals(that.currency.getCurrencyCode()) : that.currency != null) return false;
+        if (!Objects.equals(code(currency), code(that.currency))) return false;
         return value != null ? value.equals(that.value) : that.value == null;
+    }
+
+    private static String code(Currency currency) {
+        return currency == null ? null : currency.getCurrencyCode();
     }
 
     @Override
@@ -74,10 +79,11 @@ public class OfficeCurrency {
      * For example:
      * 5EUR
      * 10USD
+     * or "" when there is no value
      */
 
     @Override
     public String toString() {
-        return "" + format.format(value);
+        return value == null ? "" : format.format(value);
     }
 }
