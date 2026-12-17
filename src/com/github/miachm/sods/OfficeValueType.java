@@ -2,15 +2,13 @@ package com.github.miachm.sods;
 
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
-import java.text.NumberFormat;
-import java.text.ParseException;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Currency;
-import java.util.Locale;
+import java.util.regex.Pattern;
 
 import static com.github.miachm.sods.OpenDocumentNamespaces.OFFICE;
 
@@ -54,13 +52,7 @@ enum OfficeValueType {
                 currency = Currency.getInstance(tag);
 			}
 
-            NumberFormat nf = NumberFormat.getInstance(Locale.US);
-            Double value = null;
-            try {
-                value = nf.parse(reader.getAttribValue("office:value")).doubleValue();
-            }
-            catch (ParseException e)
-            {}
+            Double value = parseDouble(reader.getAttribValue("office:value"));
 
             return new OfficeCurrency(currency, value);
         }
@@ -73,9 +65,7 @@ enum OfficeValueType {
                 OfficeCurrency currency = (OfficeCurrency) value;
 
                 if (currency.getValue() != null) {
-                    NumberFormat formatter = NumberFormat.getInstance(Locale.US);
-                    formatter.setGroupingUsed(false);
-                    writer.writeAttribute(OFFICE, "value", formatter.format(currency.getValue()));
+                    writer.writeAttribute(OFFICE, "value", formatDouble(currency.getValue()));
                 }
 
                 if (currency.getCurrency() != null)
@@ -120,13 +110,7 @@ enum OfficeValueType {
                 return null;
             }
 
-            NumberFormat nf = NumberFormat.getInstance(Locale.US);
-            Double value = null;
-            try {
-                value = nf.parse(reader.getAttribValue("office:value")).doubleValue();
-            }
-            catch (ParseException e)
-            {}
+            Double value = parseDouble(reader.getAttribValue("office:value"));
             return value;
         }
 
@@ -134,7 +118,10 @@ enum OfficeValueType {
         public void write(Object value, XMLStreamWriter writer) throws XMLStreamException {
             if (value instanceof Number) {
                 writer.writeAttribute(OFFICE, "value-type", getId());
-                writer.writeAttribute(OFFICE, "value", value.toString());
+                boolean infinite = (value instanceof Double || value instanceof Float)
+                        && Double.isInfinite(((Number) value).doubleValue());
+                writer.writeAttribute(OFFICE, "value",
+                        infinite ? formatDouble(((Number) value).doubleValue()) : value.toString());
             }
         }
     },
@@ -142,13 +129,7 @@ enum OfficeValueType {
         @Override
         public Object read(XmlReaderInstance reader) {
             String raw = reader.getAttribValue("office:value");
-            NumberFormat nf = NumberFormat.getInstance(Locale.US);
-            Double value = null;
-            try {
-                value = nf.parse(raw).doubleValue();
-            }
-            catch (ParseException e)
-            {}
+            Double value = parseDouble(raw);
             return new OfficePercentage(value);
         }
 
@@ -160,8 +141,7 @@ enum OfficeValueType {
                 OfficePercentage percentage = (OfficePercentage) value;
 
                 if (percentage.getValue() != null) {
-                    NumberFormat formatter = NumberFormat.getInstance(Locale.US);
-                    writer.writeAttribute(OFFICE, "value", formatter.format(percentage.getValue()));
+                    writer.writeAttribute(OFFICE, "value", formatDouble(percentage.getValue()));
                 }
             }
         }
@@ -198,7 +178,7 @@ enum OfficeValueType {
         public void write(Object value, XMLStreamWriter writer) throws XMLStreamException {
             if (value instanceof Duration) {
                 writer.writeAttribute(OFFICE, "value-type", getId());
-                writer.writeAttribute(OFFICE, "time-value", value.toString());
+                writer.writeAttribute(OFFICE, "time-value", toXsdDuration((Duration) value));
             }
         }
     },
@@ -242,6 +222,42 @@ enum OfficeValueType {
      * @return a value if possible, null otherwise
      */
     abstract public Object read(XmlReaderInstance reader);
+
+    private static final Pattern XSD_DOUBLE = Pattern.compile("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?|NaN");
+    // SODS 1.10.2 and earlier wrote percentages of 1000 and more with grouping ("12,345.6")
+    private static final Pattern GROUPED = Pattern.compile("-?\\d{1,3}(,\\d{3})+(\\.\\d+)?");
+
+    /** Parses an xsd:double {@code office:value}, or a value older SODS wrote; null if missing or malformed. */
+    static Double parseDouble(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String value = raw.trim();
+        switch (value) {
+            case "INF": case "+INF": case "\u221E": case "+\u221E": case "Infinity": // the infinity sign and "Infinity": SODS 1.10.2
+                return Double.POSITIVE_INFINITY;
+            case "-INF": case "-\u221E": case "-Infinity":
+                return Double.NEGATIVE_INFINITY;
+            default:
+        }
+        if (XSD_DOUBLE.matcher(value).matches()) {
+            return Double.valueOf(value);
+        }
+        return GROUPED.matcher(value).matches() ? Double.valueOf(value.replace(",", "")) : null;
+    }
+
+    static String toXsdDuration(Duration duration) {
+        // Duration.toString() gives "PT-1H-30M"; xsd:duration wants "-PT1H30M"
+        return duration.isNegative() ? "-" + duration.toString().replace("-", "") : duration.toString();
+    }
+
+    /** Formats an xsd:double without losing precision; infinity is INF or -INF. */
+    static String formatDouble(double value) {
+        if (Double.isInfinite(value)) {
+            return value > 0 ? "INF" : "-INF";
+        }
+        return Double.toString(value);
+    }
 
     /**
      * Writes the current cell value
