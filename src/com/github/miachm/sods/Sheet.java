@@ -96,6 +96,12 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         numRows += howmany;
     }
 
+    /** Repeats the last row {@code times} more times. */
+    void repeatLastRow(int times) {
+        rows.get(rows.size() - 1).num_repeated += times;
+        numRows += times;
+    }
+
     /**
      * Append a column at the end of the Spreadsheet
      *

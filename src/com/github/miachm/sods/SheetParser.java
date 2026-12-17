@@ -6,6 +6,10 @@ import java.util.*;
 
 class SheetParser {
     private static final int BUGGED_COUNT = 10 * 1000;
+    private static final int MAX_COLUMNS = 16384; // Excel's and LibreOffice's column limit
+    // start of the last run longer than BUGGED_COUNT; -1 if none
+    private int lastLongRunStart;
+    private int lastContentRow;
     private final Sheet sheet;
     private final StylesParser stylesParser;
     private final SpreadSheet spread;
@@ -49,6 +53,8 @@ class SheetParser {
         }
 
         int rowCount = 0;
+        lastLongRunStart = -1;
+        lastContentRow = -1;
         groupCells.clear();
 
         while (reader.hasNext()) {
@@ -65,31 +71,41 @@ class SheetParser {
             } else if (instance.getTag().equals("table:table-row")) {
                 if (style != null) rowDefaultStyles.put(rowCount, style);
 
-                int numRows = 1;
-                String numRowsStr = instance.getAttribValue("table:number-rows-repeated");
-                if (numRowsStr != null) {
-                    try {
-                        numRows = Integer.parseInt(numRowsStr);
-                        if (numRows > BUGGED_COUNT) {
-                            logger().warning("Skipping row group with repeated count " + numRows + " (likely corrupt).");
-                            continue;
-                        }
-                    } catch (NumberFormatException ignored) {}
+                int numRows = count(instance.getAttribValue("table:number-rows-repeated"));
+                if ((long) sheet.getMaxRows() + numRows > Integer.MAX_VALUE)
+                    throw new NotAnOdsException("Too many rows in sheet " + sheet.getName());
+                int start = sheet.getMaxRows();
+                boolean longRun = numRows > BUGGED_COUNT;
+                if (longRun) lastLongRunStart = start;
+                // read the cells once, then repeat the row: it stays one row object
+                sheet.appendRows(1);
+                processCells(instance, numRows > 1, longRun);
+                if (numRows > 1) {
+                    sheet.repeatLastRow(numRows - 1);
+                    if (lastContentRow >= start) lastContentRow = Math.max(lastContentRow, start + numRows - 1);
                 }
-
-                sheet.appendRows(numRows);
 
                 String visibility = instance.getAttribValue("table:visibility");
                 if ("collapse".equals(visibility)) sheet.hideRows(sheet.getMaxRows() - numRows, numRows);
+                if (!longRun && ("collapse".equals(visibility) || (style != null && !style.isDefault())))
+                    lastContentRow = sheet.getMaxRows() - 1;
 
                 String rowStyleName = instance.getAttribValue("table:style-name");
                 if (rowStyleName != null) {
                     RowStyle rowStyle = stylesParser.getRowStyle(rowStyleName);
-                    if (rowStyle != null) sheet.setRowHeights(sheet.getMaxRows() - numRows, numRows, rowStyle.getHeight());
+                    if (rowStyle != null) sheet.setRowHeights(start, numRows, rowStyle.getHeight());
                 }
 
-                processCells(instance, numRows);
                 rowCount += numRows;
+            }
+        }
+
+        // after a long empty run with no content following, the rows are filler (LibreOffice)
+        if (lastLongRunStart > lastContentRow) {
+            int keep = Math.max(lastContentRow + 1, 1); // an empty sheet keeps one row
+            if (sheet.getMaxRows() > keep) {
+                logger().fine("Dropping " + (sheet.getMaxRows() - keep) + " empty filler rows");
+                sheet.deleteRows(keep, sheet.getMaxRows() - keep);
             }
         }
 
@@ -113,9 +129,10 @@ class SheetParser {
         int numColumns = 1;
         String columnsRepeated = instance.getAttribValue("table:number-columns-repeated");
         if (columnsRepeated != null) {
-            numColumns = Integer.parseInt(columnsRepeated);
+            numColumns = count(columnsRepeated);
             if (numColumns > BUGGED_COUNT) {
-                logger().warning("Skipping column group with repeated count " + numColumns + " (likely corrupt).");
+                // cells, not column definitions, decide how many columns there are
+                logger().fine("Skipping column group with repeated count " + numColumns);
                 return;
             }
         }
@@ -141,6 +158,7 @@ class SheetParser {
 
     private void parseDrawFrame(XmlReaderInstance frameInstance, Integer anchorRow, Integer anchorColumn) {
         if (frameInstance == null || spread == null) return;
+        if (anchorRow != null) lastContentRow = Math.max(lastContentRow, anchorRow);
         ChartObjectRegistry.ChartFrame frame = buildChartFrame(frameInstance);
         String frameName = frameInstance.getAttribValue("draw:name");
         while (frameInstance.hasNext()) {
@@ -239,7 +257,8 @@ class SheetParser {
         return false;
     }
 
-    private void processCells(XmlReaderInstance reader, int numberRowsRepeated) {
+    /** Reads the last row's cells; merges are skipped if repeated, a style alone is not content in a long run. */
+    private void processCells(XmlReaderInstance reader, boolean repeated, boolean longRun) {
         int column = 0;
         while (reader.hasNext()) {
             int numberColumnsRepeated = 1;
@@ -251,36 +270,37 @@ class SheetParser {
 
             if (instance.getTag().equals("table:covered-table-cell")) {
                 String numColumnsRepeated = instance.getAttribValue("table:number-columns-repeated");
-                column += numColumnsRepeated == null ? 1 : Integer.parseInt(numColumnsRepeated);
+                column = advance(column, count(numColumnsRepeated));
                 continue;
             }
 
             int rows = 1, columns = 1;
             String rowsSpanned = instance.getAttribValue("table:number-rows-spanned");
-            if (rowsSpanned != null) rows = Integer.parseInt(rowsSpanned);
+            if (rowsSpanned != null) rows = count(rowsSpanned);
             String columnsSpanned = instance.getAttribValue("table:number-columns-spanned");
-            if (columnsSpanned != null) columns = Integer.parseInt(columnsSpanned);
+            if (columnsSpanned != null) columns = count(columnsSpanned);
 
-            if (numberRowsRepeated == 1 && (rows != 1 || columns != 1)) {
+            if (!repeated && (rows != 1 || columns != 1)) {
                 Pair<Vector, Vector> pair = new Pair<>();
                 pair.first = new Vector(sheet.getMaxRows() - 1, column);
                 pair.second = new Vector(rows, columns);
                 groupCells.add(pair);
             }
 
-            int positionX = sheet.getMaxRows() - numberRowsRepeated;
+            int positionX = sheet.getMaxRows() - 1;
             int positionY = column;
 
             OfficeValueType valueType = OfficeValueType.ofReader(instance);
             Object value = valueType.read(instance);
 
             String raw = instance.getAttribValue("table:number-columns-repeated");
-            if (raw != null) {
-                numberColumnsRepeated = Integer.parseInt(raw);
-                if (numberColumnsRepeated > BUGGED_COUNT) {
-                    logger().warning("Skipping cell group with repeated columns " + numberColumnsRepeated + " (likely corrupt).");
-                    continue;
-                }
+            if (raw != null) numberColumnsRepeated = count(raw);
+            // filler (untyped cells in long runs) and cells past MAX_COLUMNS: keep only images and notes
+            if ((longRun || numberColumnsRepeated > BUGGED_COUNT) && (instance.getAttribValue("office:value-type") == null
+                    && instance.getAttribValue("table:formula") == null || (long) positionY + numberColumnsRepeated > MAX_COLUMNS)) {
+                readFillerCell(instance, positionX, positionY);
+                column = advance(column, numberColumnsRepeated);
+                continue;
             }
 
             if (positionY + numberColumnsRepeated > sheet.getMaxColumns()) {
@@ -289,21 +309,32 @@ class SheetParser {
 
             String formula = instance.getAttribValue("table:formula");
             if (formula != null) {
-                sheet.setRangeFormulaUniform(positionX, numberRowsRepeated, positionY, numberColumnsRepeated, formula);
+                sheet.setRangeFormulaUniform(positionX, 1, positionY, numberColumnsRepeated, formula);
             }
-            sheet.setRangeValueUniform(positionX, numberRowsRepeated, positionY, numberColumnsRepeated, value);
+            sheet.setRangeValueUniform(positionX, 1, positionY, numberColumnsRepeated, value);
 
             Style style = stylesParser.getCellStyle(instance.getAttribValue("table:style-name"));
             if (style == null) style = columnDefaultStyles.get(column);
             if (style == null) style = rowDefaultStyles.get(sheet.getMaxRows() - 1);
             if (style != null && !style.isDefault()) {
-                sheet.setRangeStyleUniform(positionX, numberRowsRepeated, positionY, numberColumnsRepeated, style);
+                sheet.setRangeStyleUniform(positionX, 1, positionY, numberColumnsRepeated, style);
             }
 
-            Range range = sheet.getRange(positionX, positionY, numberRowsRepeated, numberColumnsRepeated);
+            Range range = sheet.getRange(positionX, positionY, 1, numberColumnsRepeated);
             readCellContent(instance, range, positionX, positionY);
-            column += numberColumnsRepeated;
+            if (value != null || formula != null || rows != 1 || columns != 1 || range.getValue() != null
+                    || range.getAnnotation() != null || (!longRun && instance.getAttribValue("table:style-name") != null)) {
+                lastContentRow = Math.max(lastContentRow, positionX + rows - 1);
+            }
+            column = advance(column, numberColumnsRepeated);
         }
+    }
+
+    private static int advance(int column, int repeated) {
+        long next = (long) column + repeated;
+        if (next > Integer.MAX_VALUE)
+            throw new NotAnOdsException("Too many columns in a row: " + next);
+        return (int) next;
     }
 
     private void readCellContent(XmlReaderInstance cellReader, Range range, int row, int column) {
@@ -377,6 +408,33 @@ class SheetParser {
 
         annotation.setMsg(msg.toString());
         return annotation.build();
+    }
+
+    /** Keeps a filler cell's images, charts and notes; widens the sheet only to that cell. */
+    private void readFillerCell(XmlReaderInstance cell, int row, int column) {
+        XmlReaderInstance child;
+        while ((child = cell.nextElement("draw:frame", "office:annotation")) != null) {
+            if (column >= sheet.getMaxColumns()) sheet.appendColumns(column + 1 - sheet.getMaxColumns());
+            if (child.getTag().equals("draw:frame")) {
+                parseDrawFrame(child, row, column);
+            } else {
+                sheet.getRange(row, column).setAnnotation(getOfficeAnnotation(child));
+                lastContentRow = Math.max(lastContentRow, row);
+            }
+        }
+    }
+
+    /** A repeat or span count: 1 if missing or malformed; beyond the int range is rejected. */
+    private static int count(String raw) {
+        if (raw == null) return 1;
+        long n;
+        try {
+            n = Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+        if (n > Integer.MAX_VALUE) throw new NotAnOdsException("Repeat count too large: " + raw);
+        return n < 1 ? 1 : (int) n;
     }
 
     private int tryParseTextCAttribute(XmlReaderInstance spanElement) {
