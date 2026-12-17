@@ -21,7 +21,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
 
     List<Column> columns = new ArrayList<>();
     List<Row> rows = new ArrayList<>();
-    private final CellStore cellStore;
+    private CellStore cellStore;
     private String name;
     private int numColumns = 0;
     private int numRows = 0;
@@ -31,8 +31,8 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     private Color tabColor = null;
     private int frozenRows = 0;
     private int frozenColumns = 0;
-    private final List<Chart> charts = new ArrayList<>();
-    private final List<SheetImage> images = new ArrayList<>();
+    private List<Chart> charts = new ArrayList<>();
+    private List<SheetImage> images = new ArrayList<>();
 
     private static final double DEFAULT_COLUMN_WIDTH_MM = 22.58;
     private static final double DEFAULT_ROW_HEIGHT_MM = 4.52;
@@ -134,9 +134,52 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         getDataRange().clear();
     }
 
+    /**
+     * Deep copy: cells, styles, merges, charts and images are copied.
+     *
+     * @throws CloneNotSupportedException never; kept for compatibility
+     */
     @Override
     public Object clone() throws CloneNotSupportedException {
-        return super.clone();
+        Sheet copy = (Sheet) super.clone();
+        copy.cellStore = new LegacyRleCellStore(copy);
+
+        Map<Cell, Cell> copiedAnchors = new IdentityHashMap<>(); // merged cells only
+        List<Cell> merged = new ArrayList<>();
+        copy.rows = new ArrayList<>(rows.size());
+        for (Row row : rows) {
+            Row rowCopy = (Row) row.clone();
+            for (int i = 0; i < row.cells.size(); i++) {
+                Cell cell = rowCopy.cells.get(i);
+                if (cell.getGroup() != null) {
+                    copiedAnchors.put(row.cells.get(i), cell);
+                    merged.add(cell);
+                }
+            }
+            copy.rows.add(rowCopy);
+        }
+        // merge groups point at their anchor cell: re-map to the copies,
+        // cloning an anchor no longer in the rows (its row or column was deleted)
+        Map<GroupCell, GroupCell> copiedGroups = new IdentityHashMap<>();
+        for (Cell cell : merged) {
+            cell.setGroup(copiedGroups.computeIfAbsent(cell.getGroup(), g -> new GroupCell(g.getCord(), g.getLength(),
+                    copiedAnchors.computeIfAbsent(g.getCell(), a -> (Cell) a.clone()))));
+        }
+
+        copy.columns = new ArrayList<>(columns.size());
+        for (Column column : columns) {
+            copy.columns.add((Column) column.clone());
+        }
+
+        copy.charts = new ArrayList<>(charts.size());
+        for (Chart chart : charts) {
+            copy.addChart(chart.copy());
+        }
+        copy.images = new ArrayList<>(images.size());
+        for (SheetImage image : images) {
+            copy.images.add(image.copy());
+        }
+        return copy;
     }
 
     private <T extends TableField> void deleteFields(List<T> fields, int index, int howmany)

@@ -152,4 +152,14 @@ public class ChartSeries {
         this.chart = chart;
     }
 
+    /** Deep copy, not attached to a chart. */
+    ChartSeries copy() {
+        ChartSeries copy = new ChartSeries();
+        copy.valuesRangeAddress = valuesRangeAddress;
+        copy.labelRangeAddress = labelRangeAddress;
+        copy.values.addAll(values);
+        copy.labels.addAll(labels);
+        copy.style.copyFrom(style);
+        return copy;
+    }
 }

@@ -19,6 +19,21 @@ class Cell extends TableField {
         linkedValues = new ArrayList<>();
     }
 
+    /** Copies style and linked values; the merge group is shared (callers re-map it). */
+    @Override
+    public Object clone() {
+        Cell copy = (Cell) super.clone();
+        if (!style.isDefault()) {
+            try {
+                copy.style = (Style) style.clone();
+            } catch (CloneNotSupportedException e) {
+                throw new AssertionError("Style is not cloneable", e);
+            }
+        }
+        copy.linkedValues = new ArrayList<>(linkedValues);
+        return copy;
+    }
+
     GroupCell getGroup() {
         return group;
     }
@@ -127,7 +142,8 @@ class Cell extends TableField {
     }
 
     void setLinkedValues(List<LinkedValue> linkedValues) {
-        this.linkedValues = linkedValues;
+        // copy: one list is often applied to a whole range
+        this.linkedValues = linkedValues == null ? new ArrayList<>() : new ArrayList<>(linkedValues);
     }
 
     void addLinkedValue(LinkedValue linkedValue) {
