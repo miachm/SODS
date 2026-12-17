@@ -46,7 +46,19 @@ class OdsWritter {
     }
 
     public static void save(OutputStream out, SpreadSheet spread, String documentPassword) throws IOException {
-        new OdsWritter(out, spread, documentPassword).save();
+        try {
+            new OdsWritter(out, spread, documentPassword).save();
+        } catch (Throwable e) {
+            // release the output without finishing the zip: a failed save must not look complete
+            try {
+                out.close();
+            } catch (Throwable closeError) {
+                if (closeError != e) {
+                    e.addSuppressed(closeError);
+                }
+            }
+            throw e;
+        }
     }
 
     private boolean wroteSettings = false;
@@ -69,7 +81,7 @@ class OdsWritter {
         }
         writeManifest();
         out.flush();
-        out.close();
+        out.close(); // finishes the zip
     }
 
     private void writeManifest() {
