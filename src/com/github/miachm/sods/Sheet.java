@@ -423,6 +423,66 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     }
 
     /**
+     * Get the smallest Range holding a value, formula, annotation or link. Styles, images and
+     * charts do not count, so empty rows and columns a spreadsheet application writes around
+     * the data are left out. Cells covered by a merge count when the merge's first cell does.
+     *
+     * @return The used range, or null if the sheet holds no content
+     */
+    public Range getUsedRange() {
+        return getDataRange().getUsedRange();
+    }
+
+    // {firstRow, lastRow, firstColumn, lastColumn} of content inside the rectangle, or null.
+    // Walks the stored runs, not every cell; a covered cell counts as its merge's owner.
+    int[] usedBounds(int row, int numRows, int column, int numColumns) {
+        int rowEnd = row + numRows;
+        int columnEnd = column + numColumns;
+        int firstRow = -1;
+        int lastRow = -1;
+        int firstColumn = Integer.MAX_VALUE;
+        int lastColumn = -1;
+        int r = 0;
+        for (Row rowRun : rows) {
+            int runEnd = r + rowRun.num_repeated;
+            if (r >= rowEnd) {
+                break;
+            }
+            if (runEnd <= row) {
+                r = runEnd;
+                continue;
+            }
+            boolean found = false;
+            int c = 0;
+            for (Cell cell : rowRun.cells) {
+                int cellEnd = c + cell.num_repeated;
+                if (c >= columnEnd) {
+                    break;
+                }
+                if (cellEnd > column && hasContent(cell.getGroup() != null ? cell.getGroup().getCell() : cell)) {
+                    firstColumn = Math.min(firstColumn, Math.max(c, column));
+                    lastColumn = Math.max(lastColumn, Math.min(cellEnd, columnEnd) - 1);
+                    found = true;
+                }
+                c = cellEnd;
+            }
+            if (found) {
+                if (firstRow < 0) {
+                    firstRow = Math.max(r, row);
+                }
+                lastRow = Math.min(runEnd, rowEnd) - 1;
+            }
+            r = runEnd;
+        }
+        return firstRow < 0 ? null : new int[]{firstRow, lastRow, firstColumn, lastColumn};
+    }
+
+    private static boolean hasContent(Cell cell) {
+        return cell.getValue() != null || cell.getFormula() != null || cell.getAnnotation() != null
+                || cell.hasLinkedValues();
+    }
+
+    /**
      * The number of columns created in this sheet
      *
      * @return An integer which represents the number of columns in this sheet
