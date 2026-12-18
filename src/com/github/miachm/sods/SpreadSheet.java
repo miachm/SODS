@@ -304,7 +304,9 @@ public class SpreadSheet implements Cloneable {
      * @throws IOException In case of an io error.
      */
     public void save(File out) throws IOException {
-        save(Files.newOutputStream(out.toPath()));
+        try (OutputStream stream = Files.newOutputStream(out.toPath())) {
+            save(stream);
+        }
     }
 
     /**
