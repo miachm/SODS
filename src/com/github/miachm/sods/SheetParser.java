@@ -381,6 +381,7 @@ class SheetParser {
     private OfficeAnnotation getOfficeAnnotation(XmlReaderInstance reader) {
         OfficeAnnotationBuilder annotation = new OfficeAnnotationBuilder();
         StringBuilder msg = new StringBuilder();
+        boolean firstParagraph = true;
 
         while (reader.hasNext()) {
             XmlReaderInstance instance = reader.nextElement("dc:date", "text:p");
@@ -397,7 +398,10 @@ class SheetParser {
                     }
                 }
             } else if (instance.getTag().equals("text:p")) {
-                if (msg.length() > 0) msg.append("\n");
+                if (!firstParagraph) {
+                    msg.append("\n"); // an empty paragraph is still a line
+                }
+                firstParagraph = false;
                 XmlReaderInstance characters;
                 while ((characters = instance.nextElement(XmlReaderInstance.CHARACTERS)) != null) {
                     String content = characters.getContent();
