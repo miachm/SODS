@@ -219,7 +219,10 @@ class SheetWriter {
     }
 
     /**
-     * Writes cell text, with spaces, tabs and line breaks as text:s, text:tab and text:line-break.
+     * Writes cell text, with tabs and line breaks as text:tab and text:line-break.
+     * A single space between other characters is written as is, as ODF keeps it; leading and
+     * trailing spaces, spaces after a tab or line break and the extra spaces of a run are written
+     * as text:s.
      * Runs of other characters are written together, see writeRun.
      */
     private static void writeText(XMLStreamWriter out, String text) throws XMLStreamException {
@@ -227,7 +230,8 @@ class SheetWriter {
         int i = 0;
         while (i < text.length()) {
             char c = text.charAt(i);
-            if (c != ' ' && c != '\t' && c != '\n') {
+            boolean plainSpace = c == ' ' && i > 0 && i + 1 < text.length() && !isWhitespace(text.charAt(i - 1));
+            if (!isWhitespace(c) || plainSpace) {
                 i++;
                 continue;
             }
@@ -265,6 +269,10 @@ class SheetWriter {
             out.writeCharacters(text.substring(start, stop));
             start = stop;
         }
+    }
+
+    private static boolean isWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n';
     }
 
     private void writeValue(XMLStreamWriter out, Cell cell) throws XMLStreamException {
