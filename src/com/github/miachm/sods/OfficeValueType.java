@@ -156,7 +156,12 @@ enum OfficeValueType {
         public void write(Object value, XMLStreamWriter writer) throws XMLStreamException {
             if (value instanceof String) {
                 writer.writeAttribute(OFFICE, "value-type", this.getId());
-                writer.writeAttribute(OFFICE, "string-value", value.toString().replace("\n", "&#x0a;"));
+                String text = XmlText.clean(value.toString());
+                // not every StAX writer escapes newlines and tabs in attributes, and readers
+                // turn raw ones into spaces; the cell's text:p keeps them instead
+                if (text.indexOf('\n') < 0 && text.indexOf('\t') < 0) {
+                    writer.writeAttribute(OFFICE, "string-value", text);
+                }
             }
         }
     },
