@@ -88,6 +88,27 @@
     <testSourceDirectory>${project.basedir}/tests/</testSourceDirectory>
 
     <plugins>
+      <!-- run the tests again without Woodstox, to test the JDK's StAX -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.2.5</version>
+        <executions>
+          <execution>
+            <id>jdk-xml</id>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <reportsDirectory>${project.build.directory}/surefire-reports-jdk-xml</reportsDirectory>
+              <classpathDependencyExcludes>
+                <classpathDependencyExclude>com.fasterxml.woodstox:woodstox-core</classpathDependencyExclude>
+                <classpathDependencyExclude>org.codehaus.woodstox:stax2-api</classpathDependencyExclude>
+              </classpathDependencyExcludes>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <!-- OSGi bundle packaging kept as-is -->
       <plugin>
         <groupId>biz.aQute.bnd</groupId>
