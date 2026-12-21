@@ -381,9 +381,10 @@ class SheetParser {
     private OfficeAnnotation getOfficeAnnotation(XmlReaderInstance reader) {
         OfficeAnnotationBuilder annotation = new OfficeAnnotationBuilder();
         StringBuilder msg = new StringBuilder();
+        boolean firstParagraph = true;
 
         while (reader.hasNext()) {
-            XmlReaderInstance instance = reader.nextElement("dc:date", "text:p");
+            XmlReaderInstance instance = reader.nextElement("dc:date", "text:p", "text:h");
             if (instance == null) break;
 
             if (instance.getTag().equals("dc:date")) {
@@ -396,18 +397,38 @@ class SheetParser {
                         logger().warning("Invalid date in office annotation.");
                     }
                 }
-            } else if (instance.getTag().equals("text:p")) {
-                if (msg.length() > 0) msg.append("\n");
-                XmlReaderInstance characters;
-                while ((characters = instance.nextElement(XmlReaderInstance.CHARACTERS)) != null) {
-                    String content = characters.getContent();
-                    if (content != null) msg.append(content);
+            } else {
+                if (!firstParagraph) {
+                    msg.append("\n"); // an empty paragraph is still a line
                 }
+                firstParagraph = false;
+                readParagraph(instance, msg);
             }
         }
 
         annotation.setMsg(msg.toString());
         return annotation.build();
+    }
+
+    /** Appends the text of a text:p or text:h, with text:s, text:tab and text:line-break as their characters. */
+    private void readParagraph(XmlReaderInstance paragraph, StringBuilder out) {
+        XmlReaderInstance part;
+        while ((part = paragraph.nextElement("text:s", "text:tab", "text:line-break", XmlReaderInstance.CHARACTERS)) != null) {
+            if (part.getTag().equals("text:s")) {
+                int num = tryParseTextCAttribute(part);
+                while (num-- > 0) {
+                    out.append(" ");
+                }
+            } else if (part.getTag().equals("text:tab")) {
+                out.append("\t"); // text:c is for text:s only
+            } else if (part.getTag().equals("text:line-break")) {
+                out.append("\n");
+            }
+            String content = part.getContent();
+            if (content != null) {
+                out.append(content);
+            }
+        }
     }
 
     /** Keeps a filler cell's images, charts and notes; widens the sheet only to that cell. */
