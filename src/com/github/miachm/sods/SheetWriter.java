@@ -303,7 +303,7 @@ class SheetWriter {
         else {
             List<LinkedValue> links = cell.getLinkedValues();
             if (links != null && !links.isEmpty()) {
-                OfficeValueType.ofJavaType(String.class).write("", out);
+                out.writeAttribute(OFFICE, "value-type", "string"); // the value is the link text
 
                 for (LinkedValue link : links) {
                     out.writeStartElement(TEXT, "p");
@@ -328,8 +328,7 @@ class SheetWriter {
                 String[] lines = XmlText.clean(annotation.getMsg()).split("\n", -1);
                 for (String line : lines) {
                     out.writeStartElement(TEXT, "p");
-                    if (!line.isEmpty())
-                        out.writeCharacters(line);
+                    writeText(out, line);
                     out.writeEndElement();
                 }
             }
