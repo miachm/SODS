@@ -170,7 +170,13 @@ public class OfficeValueTypeTest {
 
         assertWrite(OfficeValueType.STRING, "see\nyou")
                 .containsAttribute("office:value-type", "string")
-                .containsAttribute("office:string-value", "see&#x0a;you");
+                .doesNotContainAttribute("office:string-value");
+
+        assertWrite(OfficeValueType.STRING, "see\tyou")
+                .doesNotContainAttribute("office:string-value");
+
+        assertWrite(OfficeValueType.STRING, "see\ryou") // becomes a newline
+                .doesNotContainAttribute("office:string-value");
     }
 
     @Test
@@ -310,7 +316,9 @@ public class OfficeValueTypeTest {
         }
 
         public NodeAssert doesNotContainAttribute(String attrKey) {
-            assertFalse(target.hasAttribute(attrKey));
+            assertFalse(attrKey.startsWith("office:")
+                    ? target.hasAttributeNS(OFFICE, attrKey.substring("office:".length()))
+                    : target.hasAttribute(attrKey));
             return this;
         }
     }
