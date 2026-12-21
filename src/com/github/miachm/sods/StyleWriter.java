@@ -4,7 +4,6 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
 import java.io.UnsupportedEncodingException;
 import java.util.HashMap;
 import java.util.Map;
@@ -25,8 +24,7 @@ class StyleWriter {
     void writeSettingsStyleFile(ChartWriter.PackageEntryWriter entryWriter)
             throws UnsupportedEncodingException, XMLStreamException {
         ByteArrayOutputStream output = new ByteArrayOutputStream(1024);
-        XMLStreamWriter xmlWriter = javax.xml.stream.XMLOutputFactory.newInstance().createXMLStreamWriter(
-                new OutputStreamWriter(output, "utf-8"));
+        XMLStreamWriter xmlWriter = XmlCleaningWriter.create(output);
         xmlWriter.writeStartDocument("UTF-8", "1.0");
         xmlWriter.setPrefix("office", OFFICE);
         xmlWriter.writeStartElement(OFFICE, "document-styles");

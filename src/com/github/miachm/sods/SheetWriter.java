@@ -276,9 +276,9 @@ class SheetWriter {
                 for (LinkedValue link : links) {
                     out.writeStartElement(TEXT, "p");
                     out.writeStartElement(TEXT, "a");
-                    out.writeAttribute(XLINK, "href", XmlText.clean(link.getHref()));
+                    out.writeAttribute(XLINK, "href", link.getHref());
                     out.writeAttribute(XLINK, "type", "simple");
-                    out.writeCharacters(XmlText.clean(link.getText()));
+                    out.writeCharacters(link.getText());
                     out.writeEndElement();
                     out.writeEndElement();
                 }
