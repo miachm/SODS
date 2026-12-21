@@ -708,6 +708,30 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         return getFieldForEditing(item.cells, Cell::new, column);
     }
 
+    /** The cell stored at (row, column), or null if none is stored. Unlike getCell, it does not split the stored runs. */
+    Cell readCell(int row, int column) {
+        // the stored row runs add up to numRows, so the last row is in the last run
+        Row item = row == numRows - 1 ? rows.get(rows.size() - 1) : find(rows, row);
+        if (item == null) {
+            return null;
+        }
+        Cell cell = find(item.cells, column);
+        if (cell != null && cell.getGroup() != null) {
+            return cell.getGroup().getCell();
+        }
+        return cell;
+    }
+
+    private static <T extends TableField> T find(List<T> fields, int index) {
+        for (T field : fields) {
+            if (index < field.num_repeated) {
+                return field;
+            }
+            index -= field.num_repeated;
+        }
+        return null;
+    }
+
     void setRangeValueUniform(int rowStart, int numRows, int colStart, int numCols, Object value) {
         cellStore.iterateUniformWrite(rowStart, numRows, colStart, numCols, (cell, row, col) -> cell.setValue(value));
     }
