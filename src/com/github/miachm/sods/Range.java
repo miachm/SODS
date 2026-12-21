@@ -105,10 +105,8 @@ public class Range {
 
     private Cell getFirstCell()
     {
-        Cell cell = sheet.getCell(row_init,column_init);
-        if (cell.getGroup() != null)
-            cell = cell.getGroup().getCell();
-        return cell;
+        Cell cell = sheet.readCell(row_init, column_init);
+        return cell != null ? cell : new Cell(); // a cell that is not stored is empty
     }
 
     /**
