@@ -236,7 +236,7 @@ class SheetWriter {
                 }
 
                 out.writeStartElement(TEXT, "p");
-                String text = v.toString();
+                String text = XmlText.clean(v.toString());
 
                 for (int i = 0; i < text.length(); i++) {
                     if (text.charAt(i) == ' ') {
@@ -276,9 +276,9 @@ class SheetWriter {
                 for (LinkedValue link : links) {
                     out.writeStartElement(TEXT, "p");
                     out.writeStartElement(TEXT, "a");
-                    out.writeAttribute(XLINK, "href", link.getHref());
+                    out.writeAttribute(XLINK, "href", XmlText.clean(link.getHref()));
                     out.writeAttribute(XLINK, "type", "simple");
-                    out.writeCharacters(link.getText());
+                    out.writeCharacters(XmlText.clean(link.getText()));
                     out.writeEndElement();
                     out.writeEndElement();
                 }
@@ -293,7 +293,7 @@ class SheetWriter {
                 out.writeEndElement();
             }
             if (annotation.getMsg() != null) {
-                String[] lines = annotation.getMsg().split("\n", -1);
+                String[] lines = XmlText.clean(annotation.getMsg()).split("\n", -1);
                 for (String line : lines) {
                     out.writeStartElement(TEXT, "p");
                     if (!line.isEmpty())
