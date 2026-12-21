@@ -420,10 +420,7 @@ class SheetParser {
                     out.append(" ");
                 }
             } else if (part.getTag().equals("text:tab")) {
-                int num = tryParseTextCAttribute(part);
-                while (num-- > 0) {
-                    out.append("\t");
-                }
+                out.append("\t"); // text:c is for text:s only
             } else if (part.getTag().equals("text:line-break")) {
                 out.append("\n");
             }
