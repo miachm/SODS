@@ -109,17 +109,48 @@ class Cell extends TableField {
         this.formula = formula;
     }
 
+    /** Turns an OpenFormula expression such as of:=[.A1]*2.5 into =A1*2.5. */
     private String convertFormula(String formula) {
         formula = formula.trim();
         formula = formula.substring("of:".length());
+        if (formula.indexOf('[') < 0) {
+            return formula; // no references, nothing to change
+        }
 
-        StringBuilder result = new StringBuilder();
-        for (int i = 0;i < formula.length();i++) {
+        StringBuilder result = new StringBuilder(formula.length());
+        int copied = 0; // characters before this index are already in result
+        boolean inString = false;
+        boolean inReference = false;
+        boolean inQuotedName = false;
+        for (int i = 0; i < formula.length(); i++) {
             char character = formula.charAt(i);
-            if (character != '[' && character != ']' && character != '.') {
-                result.append(character);
+            boolean drop = false;
+            if (inReference) {
+                if (character == '\'') {
+                    inQuotedName = !inQuotedName; // a sheet or file name; '' toggles twice
+                }
+                else if (!inQuotedName && character == ']') {
+                    inReference = false;
+                    drop = true;
+                }
+                // an address without a sheet name starts with '.'
+                else if (!inQuotedName && character == '.' && (formula.charAt(i - 1) == '[' || formula.charAt(i - 1) == ':')) {
+                    drop = true;
+                }
+            }
+            else if (character == '"') {
+                inString = !inString;
+            }
+            else if (!inString && character == '[') {
+                inReference = true;
+                drop = true;
+            }
+            if (drop) {
+                result.append(formula, copied, i);
+                copied = i + 1;
             }
         }
+        result.append(formula, copied, formula.length());
 
         return result.toString();
     }
