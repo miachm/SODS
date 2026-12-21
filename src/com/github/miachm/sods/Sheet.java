@@ -423,6 +423,55 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     }
 
     /**
+     * Get the first row with a value, formula, annotation or link. Rows that only have
+     * a style, such as the empty rows a spreadsheet application writes around the data,
+     * are skipped. Hidden rows count, and so does every row of a merged cell with content.
+     *
+     * @return The 0-based row index, or -1 if no row has content
+     */
+    public int getFirstRowWithContent() {
+        int row = 0;
+        for (Row run : rows) {
+            if (hasContent(run)) {
+                return row;
+            }
+            row += run.num_repeated;
+        }
+        return -1;
+    }
+
+    /**
+     * Get the last row with a value, formula, annotation or link.
+     *
+     * @return The 0-based row index, or -1 if no row has content
+     * @see #getFirstRowWithContent()
+     */
+    public int getLastRowWithContent() {
+        int end = numRows;
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            Row run = rows.get(i);
+            if (hasContent(run)) {
+                return end - 1;
+            }
+            end -= run.num_repeated;
+        }
+        return -1;
+    }
+
+    private static boolean hasContent(Row row) {
+        for (Cell cell : row.cells) {
+            if (cell.getGroup() != null) {
+                cell = cell.getGroup().getCell(); // content of a merged cell is in its top-left cell
+            }
+            if (cell.getValue() != null || cell.getFormula() != null || cell.getAnnotation() != null
+                    || cell.hasLinkedValues()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The number of columns created in this sheet
      *
      * @return An integer which represents the number of columns in this sheet
