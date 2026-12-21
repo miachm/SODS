@@ -978,10 +978,10 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     }
 
     /**
-     * Applies a mutation once per <em>physical</em> {@link Cell} RLE block that intersects the
-     * range (not once per logical row/column), when the range fully covers that block. Partial
-     * overlaps delegate to {@link #iterateCellsForWriting} in a second pass so the row list is
-     * not mutated while iterating it.
+     * Applies a mutation once per <em>physical</em> {@link Cell} RLE block in the range
+     * (not once per logical row/column). Blocks are split only where the range starts or ends,
+     * so repeated rows and columns inside the range stay repeated. The consumer gets the position of
+     * the first cell of the block, and can get the top-left cell of a merge several times.
      */
     void iterateCellsForUniformWriting(int rowStart, int numRows, int colStart, int numCols, RangeIterator consumer) {
         if (numRows <= 0 || numCols <= 0) {
@@ -990,12 +990,20 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         if (handleUniformWriteFastPaths(rowStart, numRows, colStart, numCols, consumer)) {
             return;
         }
-        final int rowEnd = rowStart + numRows;
-        final int colEnd = colStart + numCols;
-        List<int[]> partialRects = new ArrayList<>();
+        int row = rowStart;
+        for (Row rowBlock : getFieldForEditingRange(rows, Row::new, rowStart, numRows)) {
+            iterateRowCellsForUniformWriting(rowBlock, row - rowStart, colStart, numCols, consumer);
+            row += rowBlock.num_repeated;
+        }
+    }
 
-        collectUniformWriteRects(rowStart, rowEnd, colStart, colEnd, consumer, partialRects);
-        applyUniformWriteRects(rowStart, colStart, consumer, partialRects);
+    private void iterateRowCellsForUniformWriting(Row row, int relRow, int colStart, int numCols, RangeIterator consumer) {
+        int relColumn = 0;
+        for (Cell cell : getFieldForEditingRange(row.cells, Cell::new, colStart, numCols)) {
+            Cell actual = cell.getGroup() != null ? cell.getGroup().getCell() : cell;
+            consumer.call(actual, relRow, relColumn);
+            relColumn += cell.num_repeated;
+        }
     }
 
     /**
@@ -1051,98 +1059,10 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
                 lastIdx++;
                 lastRow = rows.get(lastIdx);
             }
-            iterateRowCellsForWriting(lastRow, 0, colStart, numCols, consumer);
+            iterateRowCellsForUniformWriting(lastRow, 0, colStart, numCols, consumer);
             return true;
         }
         return false;
-    }
-
-    private void collectUniformWriteRects(int rowStart, int rowEnd, int colStart, int colEnd,
-                                          RangeIterator consumer, List<int[]> partialRects) {
-        int logicalRow = 0;
-        int rIdx = 0;
-        while (rIdx < rows.size() && logicalRow < rowEnd) {
-            Row row = rows.get(rIdx);
-            int rowWidth = row.num_repeated;
-            if (rowWidth <= 0) {
-                rows.remove(rIdx);
-                continue;
-            }
-            int rowBlockEnd = logicalRow + rowWidth;
-            processUniformRowBlock(row, logicalRow, rowBlockEnd, rowStart, rowEnd, colStart, colEnd, consumer, partialRects);
-            logicalRow = rowBlockEnd;
-            rIdx++;
-        }
-    }
-
-    private void processUniformRowBlock(Row row, int logicalRow, int rowBlockEnd, int rowStart, int rowEnd,
-                                        int colStart, int colEnd, RangeIterator consumer, List<int[]> partialRects) {
-        if (rowBlockEnd <= rowStart) {
-            return;
-        }
-        int rStart = Math.max(logicalRow, rowStart);
-        int rEnd = Math.min(rowBlockEnd, rowEnd);
-        if (rStart >= rEnd) {
-            return;
-        }
-        int logicalCol = processUniformCellsInRow(row, logicalRow, rowBlockEnd, rStart, rEnd, colStart, colEnd, rowStart, consumer, partialRects);
-        if (logicalCol < colEnd) {
-            int cStart = Math.max(logicalCol, colStart);
-            if (cStart < colEnd) {
-                partialRects.add(new int[] { rStart, rEnd, cStart, colEnd });
-            }
-        }
-    }
-
-    private int processUniformCellsInRow(Row row, int logicalRow, int rowBlockEnd, int rStart, int rEnd, int colStart,
-                                         int colEnd, int rowStart, RangeIterator consumer, List<int[]> partialRects) {
-        int logicalCol = 0;
-        for (int cIdx = 0; cIdx < row.cells.size(); cIdx++) {
-            Cell cell = row.cells.get(cIdx);
-            int colWidth = cell.num_repeated;
-            if (colWidth <= 0) {
-                row.cells.remove(cIdx--);
-                continue;
-            }
-            int colBlockEnd = logicalCol + colWidth;
-            if (logicalCol >= colEnd) {
-                break;
-            }
-            addUniformCellOrRect(cell, logicalRow, rowBlockEnd, logicalCol, colBlockEnd, rStart, rEnd, colStart, colEnd, rowStart, consumer, partialRects);
-            logicalCol = colBlockEnd;
-        }
-        return logicalCol;
-    }
-
-    private void addUniformCellOrRect(Cell cell, int logicalRow, int rowBlockEnd, int logicalCol, int colBlockEnd, int rStart,
-                                      int rEnd, int colStart, int colEnd, int rowStart, RangeIterator consumer, List<int[]> partialRects) {
-        if (colBlockEnd <= colStart) {
-            return;
-        }
-        int cStart = Math.max(logicalCol, colStart);
-        int cEnd = Math.min(colBlockEnd, colEnd);
-        if (cStart >= cEnd) {
-            return;
-        }
-        Cell actualCell = cell.getGroup() != null ? cell.getGroup().getCell() : cell;
-        boolean fullRowRun = rStart == logicalRow && rEnd == rowBlockEnd;
-        boolean fullColRun = cStart == logicalCol && cEnd == colBlockEnd;
-        if (fullRowRun && fullColRun) {
-            consumer.call(actualCell, rStart - rowStart, cStart - colStart);
-        } else {
-            partialRects.add(new int[] { rStart, rEnd, cStart, cEnd });
-        }
-    }
-
-    private void applyUniformWriteRects(int rowStart, int colStart, RangeIterator consumer, List<int[]> partialRects) {
-        for (int[] rect : partialRects) {
-            int r0 = rect[0];
-            int r1 = rect[1];
-            int c0 = rect[2];
-            int c1 = rect[3];
-            iterateCellsForWriting(r0, r1 - r0, c0, c1 - c0,
-                    (cell, rr, cc) -> consumer.call(cell, rr + (r0 - rowStart), cc + (c0 - colStart)));
-        }
     }
 
     private RowCursor alignRowCursor(int rowStart) {
