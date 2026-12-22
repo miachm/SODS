@@ -108,7 +108,7 @@ public class OfficeAnnotationsTest {
         }
     }
 
-    private static String readContentXml(byte[] ods) throws IOException {
+    static String readContentXml(byte[] ods) throws IOException {
         ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(ods));
         try {
             ZipEntry entry;

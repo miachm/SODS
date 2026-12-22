@@ -84,7 +84,8 @@ class SheetWriter {
         int rowIndex = 0;
         for (Row row : sheet.getRowsInternal()) {
             int repeatRows = Math.max(1, row.num_repeated);
-            if (repeatRows > 1 && hasImagesInRowSpan(anchoredImages, rowIndex, repeatRows)) {
+            // rows inside a merge are written one by one, as ODF 1.3 part 3 section 19.681 asks
+            if (repeatRows > 1 && (hasMergedCells(row) || hasImagesInRowSpan(anchoredImages, rowIndex, repeatRows))) {
                 for (int i = 0; i < repeatRows; i++) {
                     writeRow(out, row, 1, rowIndex + i, anchoredImages);
                 }
@@ -93,6 +94,15 @@ class SheetWriter {
             }
             rowIndex += repeatRows;
         }
+    }
+
+    private static boolean hasMergedCells(Row row) {
+        for (Cell cell : row.cells) {
+            if (cell.getGroup() != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void writeRow(XMLStreamWriter out, Row row, int repeatRows, int rowIndex,

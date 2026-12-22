@@ -148,6 +148,19 @@ public class MergeCellsTest {
         assertEquals("0,0 2x3 3,0 2x2", merges(read));
     }
 
+    @Test
+    public void rowsInsideAMergeAreNotRepeated() throws Exception {
+        Sheet sheet = new Sheet("S", 4, 1);
+        sheet.getDataRange().merge();
+        SpreadSheet spread = new SpreadSheet();
+        spread.appendSheet(sheet);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        spread.save(out);
+        String content = OfficeAnnotationsTest.readContentXml(out.toByteArray());
+        assertFalse(content.contains("number-rows-repeated"));
+        assertEquals("0,0 4x1", merges(saveAndLoad(sheet)));
+    }
+
     private static Sheet saveAndLoad(Sheet sheet) throws Exception {
         SpreadSheet spread = new SpreadSheet();
         spread.appendSheet(sheet);
