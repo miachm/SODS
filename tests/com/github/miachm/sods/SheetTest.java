@@ -695,4 +695,32 @@ public class SheetTest {
         assertEquals(3, sheet.getMaxRows());
         assertEquals(3, sheet.getMaxColumns());
     }
+
+    @Test
+    public void sheetsWithTheSameCellsAreEqualWhateverTheWriteOrder() {
+        Sheet a = new Sheet("A", 3, 3);
+        a.getDataRange().setValue("x");
+        a.setColumnWidths(0, 3, 1.0);
+        Sheet b = new Sheet("A", 3, 3);
+        b.getRange(1, 1, 2, 2).setValue("x");
+        b.setColumnWidths(1, 2, 1.0);
+        b.hashCode(); // compacts rows, cells and columns into runs of two
+        b.getRange(0, 0, 1, 3).setValue("x");
+        b.getRange(1, 0, 2, 1).setValue("x");
+        b.setColumnWidth(0, 1.0);
+        assertEquals(a, b);
+    }
+
+    @Test(timeOut = 20000) // takes under 1 s; folding one item at a time took about 35 s
+    public void compactingIsLinear() {
+        int rows = 500000;
+        Object[][] values = new Object[rows][1];
+        for (Object[] row : values) {
+            row[0] = "x";
+        }
+        Sheet sheet = new Sheet("A", rows, 1);
+        sheet.getDataRange().setValues(values);
+        sheet.hashCode(); // compacts
+        assertEquals("x", sheet.getRange(rows - 1, 0).getValue());
+    }
 }
