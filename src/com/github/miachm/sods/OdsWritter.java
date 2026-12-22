@@ -34,7 +34,7 @@ class OdsWritter {
         this.spread = spread;
         this.out = new Compressor(o);
         this.documentPassword = documentPassword;
-        spread.trimSheets();
+        spread.compactSheets();
         this.styleWriter = new StyleWriter(spread);
         this.chartWriter = new ChartWriter(spread);
         this.sheetWriter = new SheetWriter(spread, styleWriter, chartWriter);

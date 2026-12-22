@@ -659,4 +659,19 @@ public class SheetTest {
         assertEquals("x", sheet.getRange(2, 0).getValue());
         assertEquals("y", sheet.getRange(3, 0).getValue());
     }
+
+    @Test
+    public void equalSheetsHaveEqualHashCodes() {
+        Sheet a = new Sheet("A", 0, 3);
+        a.appendRow(); // rows appended one by one are stored as separate runs
+        a.appendRow();
+        a.appendRow();
+        Sheet b = new Sheet("A", 3, 3);
+        a.getRange(0, 0).setValue("x");
+        b.getRange(0, 0).setValue("x");
+
+        // hash first: equals() compacts both sheets
+        assertEquals(a.hashCode(), b.hashCode());
+        assertEquals(a, b);
+    }
 }
