@@ -138,6 +138,20 @@ public class MergeCellsTest {
     }
 
     @Test
+    public void mergedAreaMovesWithInsertedAndDeletedRowsAndColumns() {
+        Sheet sheet = new Sheet("S", 8, 8);
+        sheet.getRange(3, 2, 2, 2).merge();
+        sheet.deleteRow(0);
+        assertEquals("2,2 2x2", merges(sheet));
+        sheet.insertRowsBefore(0, 3);
+        assertEquals("5,2 2x2", merges(sheet));
+        sheet.deleteColumn(0);
+        assertEquals("5,1 2x2", merges(sheet));
+        sheet.insertColumnsBefore(0, 2);
+        assertEquals("5,3 2x2", merges(sheet));
+    }
+
+    @Test
     public void mergesAndTheirNeighboursSurviveSaveAndLoad() throws Exception {
         Sheet sheet = new Sheet("S", 6, 5);
         sheet.getRange(1, 3).setValue("z");
@@ -161,12 +175,129 @@ public class MergeCellsTest {
         assertEquals("0,0 4x1", merges(saveAndLoad(sheet)));
     }
 
+    @Test
+    public void splitClonedAndLoadedMergesMoveOnTheirOwnSheet() throws Exception {
+        Sheet sheet = new Sheet("S", 8, 4);
+        sheet.getRange(0, 0, 2, 2).merge();
+        sheet.getRange(4, 0, 2, 2).merge();
+        sheet.getRange(0, 0, 2, 2).split();
+        sheet.insertRowsBefore(1, 1); // inside the split area
+        Sheet copy = (Sheet) sheet.clone();
+        copy.insertRowsBefore(0, 1);
+        assertEquals("5,0 2x2", merges(sheet));
+        assertEquals("6,0 2x2", merges(copy));
+
+        Sheet read = saveAndLoad(sheet);
+        read.deleteRows(5, 2);
+        read.getRange(5, 0, 2, 2).merge();
+        read.insertRowsBefore(0, 1);
+        assertEquals("6,0 2x2", merges(read));
+    }
+
+    @Test
+    public void mergedAreaGrowsAndShrinksWithRowsAndColumnsInsideIt() {
+        Sheet sheet = new Sheet("S", 6, 6);
+        sheet.getRange(1, 1).setValue("m");
+        sheet.getRange(1, 1, 2, 2).merge();
+        sheet.insertRowsBefore(2, 2);
+        sheet.insertColumnsBefore(3, 1); // at the merge's end: outside it
+        sheet.insertColumnsBefore(2, 1);
+        assertEquals("1,1 4x3", merges(sheet));
+        assertEquals("m", sheet.getRange(4, 3).getValue());
+        assertEquals("m", sheet.getRange(2, 1).getValue()); // inserted row
+        assertEquals("m", sheet.getRange(1, 2).getValue()); // inserted column
+        assertFalse(sheet.getRange(0, 0, 1, 7).isPartOfMerge()); // the row above the merge
+
+        sheet.deleteRows(2, 2);
+        assertEquals("1,1 2x3", merges(sheet));
+        sheet.getRange(1, 1).setValue("n");
+        assertEquals("n", sheet.getRange(2, 3).getValue());
+        sheet.deleteColumns(2, 4);
+        assertEquals("1,1 2x1", merges(sheet));
+        sheet.deleteRows(2, 1); // the merge's last row leaves one cell
+        assertEquals("", merges(sheet));
+    }
+
+    @Test
+    public void oneEditResizesEveryMergeItCrosses() throws Exception {
+        Sheet sheet = new Sheet("S", 6, 6);
+        sheet.getRange(0, 2).setValue("a");
+        sheet.getRange(1, 0).setValue("b");
+        sheet.getRange(0, 2, 3, 2).merge();
+        sheet.getRange(1, 0, 3, 2).merge();
+        sheet.getRange(4, 0, 2, 2).merge(); // touches the one above
+        sheet.insertRowsBefore(2, 2);
+        sheet.insertColumnsBefore(2, 1); // at a merge's start: moves it
+        assertEquals("0,3 5x2 1,0 5x2 6,0 2x2", merges(sheet));
+        assertEquals("b", sheet.getRange(2, 1).getValue()); // inserted row
+        assertNull(sheet.getRange(2, 2).getValue());
+        assertEquals("a", sheet.getRange(2, 4).getValue());
+
+        sheet.compact();
+        Sheet read = saveAndLoad(sheet);
+        read.deleteRows(1, 4); // the second merge loses its top row
+        assertEquals("0,3 1x2 2,0 2x2", merges(read));
+    }
+
+    @Test
+    public void insertBetweenTouchingMergesMovesOnlyTheSecond() {
+        Sheet sheet = new Sheet("S", 4, 2);
+        sheet.getRange(0, 0, 2, 2).merge();
+        sheet.getRange(2, 0, 2, 2).merge();
+        sheet.insertRowBefore(2);
+        assertEquals("0,0 2x2 3,0 2x2", merges(sheet));
+        sheet.deleteRows(3, 2); // the whole second merge
+        assertEquals("0,0 2x2", merges(sheet));
+    }
+
+    @Test
+    public void deletingTheTopLeftCellRemovesTheMerge() throws Exception {
+        Sheet sheet = new Sheet("S", 4, 4);
+        sheet.getRange(1, 1, 3, 3).merge(); // B2:D4
+        sheet.compact();
+        sheet.deleteRow(1);
+        assertEquals("", merges(sheet));
+        sheet.getRange(1, 2).setValue("x"); // was covered
+        assertEquals("x", sheet.getRange(1, 2).getValue());
+        sheet.getRange(0, 0, 2, 2).merge();
+        sheet.deleteColumn(0);
+        assertEquals("", merges(saveAndLoad(sheet)));
+    }
+
+    @Test(timeOut = 20000) // takes about 2 s
+    public void insertsAndDeletesDoNotVisitEveryCell() {
+        Sheet sheet = distinctRows(20000, 20);
+        sheet.getRange(10, 0, 3, 2).merge();
+        for (int i = 0; i < 2500; i++) {
+            sheet.insertRowBefore(1); // moves it
+            sheet.insertRowBefore(12); // grows it
+            sheet.deleteRow(12);
+            sheet.deleteRow(1);
+        }
+        assertEquals("10,0 3x2", merges(sheet));
+        for (int row = 0; row < 20000; row += 2) {
+            sheet.getRange(row, 2, 2, 2).merge();
+        }
+        sheet.deleteColumn(2); // removes 10000 merges at once
+        assertEquals("10,0 3x2", merges(sheet));
+    }
+
     private static Sheet saveAndLoad(Sheet sheet) throws Exception {
         SpreadSheet spread = new SpreadSheet();
         spread.appendSheet(sheet);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         spread.save(out);
         return new SpreadSheet(new ByteArrayInputStream(out.toByteArray())).getSheet(0);
+    }
+
+    private static Sheet distinctRows(int rows, int columns) {
+        Object[][] values = new Object[rows][columns];
+        for (int row = 0; row < rows; row++) {
+            Arrays.fill(values[row], row);
+        }
+        Sheet sheet = new Sheet("S", rows, columns);
+        sheet.getDataRange().setValues(values);
+        return sheet;
     }
 
     private static String merges(Sheet sheet) {
