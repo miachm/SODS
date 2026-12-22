@@ -220,7 +220,7 @@ class Cell extends TableField {
         result = 31 * result + (formula != null ? formula.hashCode() : 0);
         result = 31 * result + style.hashCode();
         result = 31 * result + (group != null ? group.hashCode() : 0);
-        result = 31 * result + annotation.hashCode();
+        result = 31 * result + (annotation != null ? annotation.hashCode() : 0);
         result = 31 * result + linkedValues.hashCode();
         return result;
     }

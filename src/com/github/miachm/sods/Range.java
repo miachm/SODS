@@ -153,6 +153,7 @@ public class Range {
     /**
      * Returns an array of Range objects representing merged cells that either
      * are fully within the current range, or contain at least one cell in the current range.
+     * Each merged area is returned once, ordered by its top-left cell, row first.
      *
      * @return An array with all the Ranges[]
      */

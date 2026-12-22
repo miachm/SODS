@@ -142,7 +142,7 @@ class OdsReader {
             }
         }
 
-        spread.trimSheets();
+        spread.compactSheets();
         options.getLogger().info("Spreadsheet loaded, " + spread.getNumSheets() + " sheet(s)");
         long elapsedMs = (System.nanoTime() - startNs) / 1000000;
         options.getLogger().fine("Spreadsheet load completed in " + elapsedMs + " ms");
