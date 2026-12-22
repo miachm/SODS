@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
+import static org.testng.Assert.assertNotEquals;
 import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertThrows;
 import static org.testng.Assert.assertTrue;
@@ -722,5 +723,22 @@ public class SheetTest {
         sheet.getDataRange().setValues(values);
         sheet.hashCode(); // compacts
         assertEquals("x", sheet.getRange(rows - 1, 0).getValue());
+    }
+
+    @Test
+    public void sheetsWithRowsOrColumnsRepeatedDifferentlyAreNotEqual() {
+        Sheet a = new Sheet("A", 3, 1);
+        a.getDataRange().setValues("a", "b", "b");
+        Sheet b = new Sheet("A", 3, 1);
+        b.getDataRange().setValues("a", "a", "b");
+        assertNotEquals(a, b);
+
+        Sheet c = new Sheet("A", 1, 3);
+        c.setColumnWidth(0, 1.0);
+        c.setColumnWidths(1, 2, 2.0);
+        Sheet d = new Sheet("A", 1, 3);
+        d.setColumnWidths(0, 2, 1.0);
+        d.setColumnWidth(2, 2.0);
+        assertNotEquals(c, d);
     }
 }

@@ -1677,11 +1677,11 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     /** Merges adjacent identical rows, columns and cells; content is unchanged. */
     void compact()
     {
-        compact(columns, Column::equals);
+        compact(columns, Column::contentEquals);
         for (Row row : rows) {
             compact(row.cells, Cell::contentEquals);
         }
-        compact(rows, Row::equals); // rows compare their compacted cells
+        compact(rows, Row::contentEquals); // rows compare their compacted cells
     }
 
     /** Folds each run of neighbours that are the same into its first item. */
