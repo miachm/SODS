@@ -206,7 +206,7 @@ class Cell extends TableField {
         if (!Objects.equals(annotation, cell.annotation)) return false;
         if (!Objects.equals(num_repeated, cell.num_repeated)) return false;
         if (!Objects.equals(linkedValues, cell.linkedValues)) return false;
-        return style.equals(cell.getStyle());
+        return style.equals(cell.style); // getStyle() replaces the shared default style
     }
 
     @Override
