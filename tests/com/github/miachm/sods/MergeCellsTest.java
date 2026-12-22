@@ -2,6 +2,9 @@ package com.github.miachm.sods;
 
 import org.testng.annotations.Test;
 
+import java.util.Arrays;
+import java.util.stream.Collectors;
+
 import static org.testng.AssertJUnit.*;
 
 public class MergeCellsTest {
@@ -109,4 +112,15 @@ public class MergeCellsTest {
         assertTrue(sheet.getRange(1, 1, 2, 2).isPartOfMerge());
     }
 
+    @Test
+    public void eachMergeIsReportedOnceInRowOrder() {
+        Sheet sheet = new Sheet("S", 4, 4);
+        sheet.getRange(0, 2, 1, 2).merge(); // C1:D1
+        sheet.getRange(0, 1, 3, 1).merge(); // B1:B3
+        sheet.getRange(1, 2, 3, 1).merge(); // C2:C4
+        String merges = Arrays.stream(sheet.getDataRange().getMergedCells())
+                .map(range -> range.getRow() + "," + range.getColumn())
+                .collect(Collectors.joining(" "));
+        assertEquals("0,1 0,2 1,2", merges); // B1:B3, C1:D1, C2:C4
+    }
 }
