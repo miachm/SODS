@@ -1651,7 +1651,14 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
      * @deprecated This function should not be called since it won't make any visible difference to the user. This is going to be moved to private visibility
      *
     */
+    @Deprecated
     public void trim()
+    {
+        compact();
+    }
+
+    /** Merges adjacent identical rows, columns and cells; content is unchanged. */
+    void compact()
     {
         trim(columns);
         for (Row row : rows)
@@ -1755,8 +1762,8 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         if (frozenRows != sheet.frozenRows) return false;
         if (frozenColumns != sheet.frozenColumns) return false;
 
-        trim();
-        sheet.trim();
+        compact();
+        sheet.compact();
 
         if (!rows.equals(sheet.rows)) return false;
         return columns.equals(sheet.columns);
@@ -1764,6 +1771,8 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
 
     @Override
     public int hashCode() {
+        // equals() compares the compacted form
+        compact();
         int result = rows.hashCode();
         result = 31 * result + columns.hashCode();
         result = 31 * result + name.hashCode();

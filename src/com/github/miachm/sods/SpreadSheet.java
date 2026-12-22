@@ -346,10 +346,17 @@ public class SpreadSheet implements Cloneable {
      * 
      * @deprecated this operation relay in sheet.trim(), which is also deprecated
      */
+    @Deprecated
     public void trimSheets()
     {
+        compactSheets();
+    }
+
+    /** Compacts the internal representation of every sheet (see {@link Sheet#compact()}). */
+    void compactSheets()
+    {
         for (Sheet sheet : sheets)
-            sheet.trim();
+            sheet.compact();
     }
     /**
      * Compare two spreadsheets. Two spreadsheets are equals if they have the same sheets and in the same order
