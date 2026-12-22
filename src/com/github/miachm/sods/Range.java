@@ -880,8 +880,10 @@ public class Range {
     }
 
     /**
-     * Merges the cells in the range together into a single block. If the range only contains a cell, no actions will be taken.
-     * Only the top-left cell keeps its content and style; the other cells are emptied of both.
+     * Merges the cells in the range together into a single block.
+     * If the range only contains a cell, no actions will be taken.
+     * Only the top-left cell keeps its content and style;
+     * the other cells are emptied of both.
      *
      * @throws AssertionError if a cell is already in a group. No changes will be done
      */

@@ -81,7 +81,7 @@ class Cell extends TableField {
         style = Style.default_style;
         annotation = null;
         if (!linkedValues.isEmpty()) {
-            linkedValues = new ArrayList<>(); // merging clears many cells, most with no links
+            linkedValues = new ArrayList<>();
         }
     }
 
