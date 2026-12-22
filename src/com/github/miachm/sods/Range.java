@@ -881,7 +881,10 @@ public class Range {
     }
 
     /**
-     * Merges the cells in the range together into a single block. If the range only contains a cell, no actions will be taken
+     * Merges the cells in the range together into a single block.
+     * If the range only contains a cell, no actions will be taken.
+     * Only the top-left cell keeps its content and style;
+     * the other cells are emptied of both.
      *
      * @throws AssertionError if a cell is already in a group. No changes will be done
      */
@@ -897,7 +900,12 @@ public class Range {
         Vector length = new Vector(getNumRows(), getNumColumns());
         Cell firstCell = sheet.getCell(row_init,column_init);
         GroupCell groupCell = new GroupCell(cord, length, firstCell);
-        iterateRangeEachLogicalCell((cell,row,column) -> cell.setGroup(groupCell));
+        iterateRangeEachLogicalCell((cell, row, column) -> {
+            if (row > 0 || column > 0) {
+                cell.clear();
+            }
+            cell.setGroup(groupCell);
+        });
     }
 
     private boolean rowInRange(int row)

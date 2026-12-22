@@ -80,7 +80,9 @@ class Cell extends TableField {
         formula = null;
         style = Style.default_style;
         annotation = null;
-        linkedValues = new ArrayList<>();
+        if (!linkedValues.isEmpty()) {
+            linkedValues = new ArrayList<>();
+        }
     }
 
     String getFormula() {
