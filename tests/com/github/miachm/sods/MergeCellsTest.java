@@ -121,6 +121,8 @@ public class MergeCellsTest {
         sheet.deleteRow(0);
         sheet.getRange(0, 0, 2, 2).split();
         assertNull(sheet.getRange(0, 0).getValue());
+    }
+
     @Test
     public void eachMergeIsReportedOnceInRowOrder() {
         Sheet sheet = new Sheet("S", 4, 4);
