@@ -29,13 +29,13 @@ public class Range {
         if (numcolumns < 0)
             throw new IndexOutOfBoundsException("Numrows can't be negative");
 
-        if (row_init + numrows > sheet.getMaxRows())
+        if (numrows > sheet.getMaxRows() - row_init)
             throw new IndexOutOfBoundsException("Range goes out of bounds: "+
-                                    "(end_of_range: " + (row_init+numrows) + ", maxrows in sheet: " + sheet.getMaxRows());
+                                    "(end_of_range: " + ((long) row_init + numrows) + ", maxrows in sheet: " + sheet.getMaxRows());
 
-        if (column_init + numcolumns > sheet.getMaxColumns())
+        if (numcolumns > sheet.getMaxColumns() - column_init)
             throw new IndexOutOfBoundsException("Range goes out of bounds: "+
-                    "(end_of_range: " + (column_init+numcolumns) + ", maxcolumns in sheet: " + sheet.getMaxColumns());
+                    "(end_of_range: " + ((long) column_init + numcolumns) + ", maxcolumns in sheet: " + sheet.getMaxColumns());
 
         this.sheet = sheet;
         this.row_init = row_init;
