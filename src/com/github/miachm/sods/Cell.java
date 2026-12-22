@@ -191,13 +191,24 @@ class Cell extends TableField {
         Cell cell = (Cell) o;
 
         GroupCell groupCell = getGroup();
+        GroupCell otherGroup = cell.getGroup();
+        if ((groupCell == null) != (otherGroup == null)) {
+            return false;
+        }
 
         if (groupCell != null) {
-            if (!groupCell.equals(cell.getGroup())) {
+            if (!groupCell.equals(otherGroup)) {
                 return false;
             }
-            if (groupCell.getCell() != this){
-                return groupCell.getCell().equals(cell.getGroup().getCell());
+            // an owner never equals a covered cell, or compacting folds them together
+            boolean covered = groupCell.getCell() != this;
+            boolean otherCovered = otherGroup.getCell() != cell;
+            if (covered != otherCovered) {
+                return false;
+            }
+            if (covered) {
+                // covered cells have no content of their own
+                return num_repeated == cell.num_repeated;
             }
         }
 
@@ -214,7 +225,7 @@ class Cell extends TableField {
     {
         GroupCell groupCell = getGroup();
         if (groupCell != null && groupCell.getCell() != this)
-            return groupCell.getCell().hashCode();
+            return 31 * groupCell.hashCode() + num_repeated;
 
         int result = value != null ? value.hashCode() : 0;
         result = 31 * result + (formula != null ? formula.hashCode() : 0);

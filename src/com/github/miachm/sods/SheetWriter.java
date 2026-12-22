@@ -195,6 +195,9 @@ class SheetWriter {
         if (group != null) {
             if (group.getCell() != cell) {
                 out.writeStartElement(TABLE, "covered-table-cell");
+                if (repeatColumns > 1) {
+                    out.writeAttribute(TABLE, "number-columns-repeated", "" + repeatColumns);
+                }
                 out.writeEndElement();
                 return;
             }
