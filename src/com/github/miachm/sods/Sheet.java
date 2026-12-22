@@ -83,11 +83,14 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     /**
      * Append many rows at the end of the Spreadsheet
      * @param howmany The number of rows to be appended
-     * @throws IllegalArgumentException if howmany is negative, no changes will be done to the sheet
+     * @throws IllegalArgumentException if howmany is negative or would make more than Integer.MAX_VALUE rows, no changes will be done to the sheet
      */
     public void appendRows(int howmany){
         if (howmany < 0)
             throw new IllegalArgumentException("Howmany can not be negative: " + howmany);
+        if (howmany > Integer.MAX_VALUE - getMaxRows()) {
+            throw new IllegalArgumentException("Too many rows: " + howmany);
+        }
         if (howmany == 0)
             return;
         Row row = new Row();
@@ -114,11 +117,14 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     /**
      * Append many columns at the end of the Spreadsheet.
      * @param howmany The number of columns to be appended
-     * @throws IllegalArgumentException if howmany is negative, no changes will be done to the sheet
+     * @throws IllegalArgumentException if howmany is negative or would make more than Integer.MAX_VALUE columns, no changes will be done to the sheet
      */
     public void appendColumns(int howmany){
         if (howmany < 0)
             throw new IllegalArgumentException("Howmany can not be negative: " + howmany);
+        if (howmany > Integer.MAX_VALUE - getMaxColumns()) {
+            throw new IllegalArgumentException("Too many columns: " + howmany);
+        }
         if (howmany == 0)
             return;
 
@@ -330,10 +336,11 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     public void deleteColumns(int column, int howmany) {
         if (column < 0)
             throw new IndexOutOfBoundsException("Column " + column + " is negative");
-        if (column + howmany > getMaxColumns())
-            throw new IndexOutOfBoundsException("Column " + column + " plus " + howmany + " is out of bounds (" + getMaxColumns()+")");
         if (howmany < 0)
             throw new IllegalArgumentException("The number of columns can't be negative");
+        if (howmany > getMaxColumns() - column) {
+            throw new IndexOutOfBoundsException("Column " + column + " plus " + howmany + " is out of bounds (" + getMaxColumns()+")");
+        }
         if (howmany == 0)
             return;
 
@@ -361,15 +368,16 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
      * @param row The row index where start
      * @param howmany How many rows will be deleted
      * @throws  IndexOutOfBoundsException if row + howmany is out of bounds, no changes will be done to the sheet
-     * @see deleteRows
+     * @throws IllegalArgumentException if howmany is negative, no changes will be done to the sheet
      */
     public void deleteRows(int row, int howmany) {
-        if (row + howmany > getMaxRows())
-            throw new IndexOutOfBoundsException("Row " + row + " is out of bounds (" + getMaxRows()+")");
         if (row < 0)
             throw new IndexOutOfBoundsException("Row index can't be negative");
         if (howmany < 0)
             throw new IllegalArgumentException("The number of rows can't be negative");
+        if (howmany > getMaxRows() - row) {
+            throw new IndexOutOfBoundsException("Row " + row + " is out of bounds (" + getMaxRows()+")");
+        }
         if (howmany == 0)
             return;
 
@@ -1252,9 +1260,10 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
      * @param columnIndex The index where insert
      * @param howmany How many columns to insert
      * @throws IndexOutOfBoundsException if the columnIndex is out of bounds, no changes will be done
-     * @throws IllegalArgumentException if howmany is negative, no changes will be done
+     * @throws IllegalArgumentException if howmany is negative or would make more than Integer.MAX_VALUE columns, no changes will be done
      */
     public void insertColumnsAfter(int columnIndex, int howmany) {
+        checkColumnRange(columnIndex);
         insertColumnsBefore(columnIndex+1, howmany);
     }
 
@@ -1263,13 +1272,16 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
      * @param columnIndex The index where insert
      * @param howmany How many columns to insert
      * @throws IndexOutOfBoundsException if the columnIndex is out of bounds, no changes will be done
-     * @throws IllegalArgumentException if howmany is negative, no changes will be done
+     * @throws IllegalArgumentException if howmany is negative or would make more than Integer.MAX_VALUE columns, no changes will be done
      */
     public void insertColumnsBefore(int columnIndex, int howmany) {
-        if (columnIndex > getMaxColumns())
+        if (columnIndex < 0 || columnIndex > getMaxColumns())
             throw new IndexOutOfBoundsException("Column " + columnIndex + " is out of bounds (" + getMaxColumns()+")");
         if (howmany < 0)
             throw new IllegalArgumentException("Number of columns can't be negative");
+        if (howmany > Integer.MAX_VALUE - getMaxColumns()) {
+            throw new IllegalArgumentException("Too many columns: " + howmany);
+        }
         if (howmany == 0)
             return;
 
@@ -1308,13 +1320,16 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
      * @param rowIndex The index where insert
      * @param howmany How many rows to insert
      * @throws IndexOutOfBoundsException if the index is out bounds, no changes will be done to the sheet
-     * @throws IllegalArgumentException if howmany is negative, no changes will be done to the sheet
+     * @throws IllegalArgumentException if howmany is negative or would make more than Integer.MAX_VALUE rows, no changes will be done to the sheet
      */
     public void insertRowsBefore(int rowIndex, int howmany) {
-        if (rowIndex > getMaxRows())
+        if (rowIndex < 0 || rowIndex > getMaxRows())
             throw new IndexOutOfBoundsException("Row " + rowIndex + " is out of bounds (" + getMaxRows()+")");
         if (howmany < 0)
             throw new IllegalArgumentException("Number of rows can't be negative");
+        if (howmany > Integer.MAX_VALUE - getMaxRows()) {
+            throw new IllegalArgumentException("Too many rows: " + howmany);
+        }
         if (howmany == 0)
             return;
 
@@ -1329,9 +1344,10 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
      * @param rowIndex The index where insert
      * @param howmany How many rows to insert
      * @throws IndexOutOfBoundsException if the index is out bounds, no changes will be done to sheet
-     * @throws IllegalArgumentException if howmany is negative, no changes will be done to the sheet
+     * @throws IllegalArgumentException if howmany is negative or would make more than Integer.MAX_VALUE rows, no changes will be done to the sheet
      */
     public void insertRowsAfter(int rowIndex, int howmany) {
+        checkRowRange(rowIndex);
         insertRowsBefore(rowIndex+1,howmany);
     }
 

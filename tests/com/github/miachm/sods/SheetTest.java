@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Random;
 
 import static org.testng.Assert.assertNull;
+import static org.testng.Assert.assertThrows;
 import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.fail;
 import static org.testng.AssertJUnit.*;
@@ -673,5 +674,25 @@ public class SheetTest {
         // hash first: equals() compacts both sheets
         assertEquals(a.hashCode(), b.hashCode());
         assertEquals(a, b);
+    }
+
+    @Test
+    public void indexesAndCountsOutOfRangeAreRejected() {
+        Sheet sheet = new Sheet("A", 3, 3);
+        assertThrows(IndexOutOfBoundsException.class, () -> sheet.deleteRows(1, Integer.MAX_VALUE));
+        assertThrows(IndexOutOfBoundsException.class, () -> sheet.deleteColumns(1, Integer.MAX_VALUE));
+        assertThrows(IndexOutOfBoundsException.class, () -> sheet.insertRowsBefore(-1, 1));
+        assertThrows(IndexOutOfBoundsException.class, () -> sheet.insertColumnsBefore(-1, 1));
+        assertThrows(IndexOutOfBoundsException.class, () -> sheet.insertRowsAfter(-1, 1));
+        assertThrows(IndexOutOfBoundsException.class, () -> sheet.insertRowsAfter(Integer.MAX_VALUE, 1));
+        assertThrows(IndexOutOfBoundsException.class, () -> sheet.insertColumnsAfter(Integer.MAX_VALUE, 1));
+        assertThrows(IllegalArgumentException.class, () -> sheet.insertRowsBefore(0, Integer.MAX_VALUE));
+        assertThrows(IllegalArgumentException.class, () -> sheet.insertColumnsBefore(0, Integer.MAX_VALUE));
+        assertThrows(IllegalArgumentException.class, () -> sheet.appendRows(Integer.MAX_VALUE));
+        assertThrows(IllegalArgumentException.class, () -> sheet.appendColumns(Integer.MAX_VALUE));
+        assertThrows(IndexOutOfBoundsException.class, () -> sheet.getRange(1, 0, Integer.MAX_VALUE, 1));
+        assertThrows(IndexOutOfBoundsException.class, () -> sheet.getRange(0, 1, 1, Integer.MAX_VALUE));
+        assertEquals(3, sheet.getMaxRows());
+        assertEquals(3, sheet.getMaxColumns());
     }
 }
