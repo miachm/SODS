@@ -8,7 +8,7 @@ import org.testng.annotations.Test;
 import java.lang.reflect.Field;
 
 import static org.testng.Assert.assertEquals;
-import static org.testng.Assert.assertSame;
+import static org.testng.Assert.assertTrue;
 
 public class CellEqualsTest {
     @Test
@@ -19,6 +19,6 @@ public class CellEqualsTest {
         assertEquals(styled, plain);
         Field style = Cell.class.getDeclaredField("style");
         style.setAccessible(true);
-        assertSame(style.get(plain), Style.default_style, "equals() changed the other cell's style");
+        assertTrue(style.get(plain) == Style.default_style, "equals() changed the other cell's style");
     }
 }
