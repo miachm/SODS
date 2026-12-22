@@ -695,4 +695,24 @@ public class SheetTest {
         assertEquals(3, sheet.getMaxRows());
         assertEquals(3, sheet.getMaxColumns());
     }
+
+    @Test
+    public void emptyCellsEqualCellsNeverWritten() {
+        Sheet empty = new Sheet("A", 3, 3);
+        Sheet cleared = new Sheet("A", 3, 3);
+        cleared.getRange(1, 1).setValue(null);
+        Sheet split = new Sheet("A", 3, 3);
+        split.getRange(0, 0, 2, 2).merge();
+        split.getRange(0, 0, 2, 2).split();
+        Sheet appended = new Sheet("A", 3, 2);
+        appended.appendColumns(1);
+        assertEquals(empty, cleared);
+        assertEquals(empty, split);
+        assertEquals(empty, appended);
+        assertEquals(empty.hashCode(), cleared.hashCode());
+
+        Sheet bold = new Sheet("A", 3, 3);
+        bold.getRange(1, 1).setFontBold(true);
+        assertFalse(empty.equals(bold)); // a styled cell is not empty
+    }
 }

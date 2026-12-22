@@ -74,6 +74,12 @@ class Cell extends TableField {
         }
     }
 
+    /** Holds nothing: no value, formula, comment, link or merge, and the default style. */
+    boolean isEmpty() {
+        return value == null && formula == null && annotation == null && group == null
+                && linkedValues.isEmpty() && style.equals(Style.default_style);
+    }
+
     void clear()
     {
         value = null;

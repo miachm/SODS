@@ -1677,8 +1677,13 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     void compact()
     {
         trim(columns);
-        for (Row row : rows)
+        for (Row row : rows) {
+            // a row stores cells only up to the last one used, so trailing empty cells are dropped
+            while (!row.cells.isEmpty() && row.cells.get(row.cells.size() - 1).isEmpty()) {
+                row.cells.remove(row.cells.size() - 1);
+            }
             trim(row.cells);
+        }
         trim(rows);
     }
 
