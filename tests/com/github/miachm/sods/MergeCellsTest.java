@@ -109,4 +109,14 @@ public class MergeCellsTest {
         assertTrue(sheet.getRange(1, 1, 2, 2).isPartOfMerge());
     }
 
+    @Test
+    public void mergeEmptiesTheCoveredCells() {
+        Sheet sheet = new Sheet("A", 3, 2);
+        sheet.getRange(1, 0).setValue("x");
+        sheet.getRange(0, 0, 2, 2).merge();
+        assertNull(sheet.getCell(1, 0).getValue()); // the stored cell, not the top-left one
+        sheet.deleteRow(0);
+        sheet.getRange(0, 0, 2, 2).split();
+        assertNull(sheet.getRange(0, 0).getValue());
+    }
 }

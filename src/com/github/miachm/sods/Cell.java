@@ -80,7 +80,9 @@ class Cell extends TableField {
         formula = null;
         style = Style.default_style;
         annotation = null;
-        linkedValues = new ArrayList<>();
+        if (!linkedValues.isEmpty()) {
+            linkedValues = new ArrayList<>(); // merging clears many cells, most with no links
+        }
     }
 
     String getFormula() {
