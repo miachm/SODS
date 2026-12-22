@@ -37,11 +37,10 @@ class Vector implements Comparable<Vector> {
 
     @Override
     public int compareTo(Vector o) {
-        if (y > o.y)
-            return y - o.y;
-        if (y < o.y)
-            return o.y - y;
-        return o.x - x;
+        if (x != o.x) {
+            return Integer.compare(x, o.x);
+        }
+        return Integer.compare(y, o.y);
     }
 
     @Override
