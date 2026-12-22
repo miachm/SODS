@@ -102,8 +102,7 @@ Feature: Bugs related to invalid cell value content in SODS
     Then gets the "content.xml" entry in the spreadsheet saved in the memory
     When gets the first tag "text:tab" of the xml entry
 
-  Scenario Outline: A leading or trailing space, or a space after a tab, is written as text:s
-    # the second value starts with a real tab character
+  Scenario Outline: A leading or trailing space, or a space after a line break, is written as text:s
     Given an empty Spreadsheet
     Given a sheet "A", size 1x1
     When set the value <value> in cell 0,0
@@ -116,4 +115,4 @@ Feature: Bugs related to invalid cell value content in SODS
       | value  |
       | " a"   |
       | "a "   |
-      | "	 a" |
+      | "\n a" |
