@@ -192,6 +192,7 @@ class Cell extends TableField {
 
         GroupCell groupCell = getGroup();
         GroupCell otherGroup = cell.getGroup();
+        // a merged cell only equals a cell of the same merge
         if ((groupCell == null) != (otherGroup == null)) {
             return false;
         }
@@ -200,14 +201,14 @@ class Cell extends TableField {
             if (!groupCell.equals(otherGroup)) {
                 return false;
             }
-            // an owner never equals a covered cell, or compacting folds them together
+            // the top-left cell holds the merge: if it equaled a covered cell, saving would fold them into one
             boolean covered = groupCell.getCell() != this;
             boolean otherCovered = otherGroup.getCell() != cell;
             if (covered != otherCovered) {
                 return false;
             }
             if (covered) {
-                // covered cells have no content of their own
+                // covered cells have no content of their own, so only the repeat counts matter
                 return num_repeated == cell.num_repeated;
             }
         }
@@ -225,7 +226,7 @@ class Cell extends TableField {
     {
         GroupCell groupCell = getGroup();
         if (groupCell != null && groupCell.getCell() != this)
-            return 31 * groupCell.hashCode() + num_repeated;
+            return 31 * groupCell.hashCode() + num_repeated; // a covered cell: hash only what equals() compares
 
         int result = value != null ? value.hashCode() : 0;
         result = 31 * result + (formula != null ? formula.hashCode() : 0);
