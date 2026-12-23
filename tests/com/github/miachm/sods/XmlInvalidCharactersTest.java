@@ -73,7 +73,8 @@ public class XmlInvalidCharactersTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         XMLStreamWriter writer = XmlCleaningWriter.create(out);
         writer.writeStartElement("p");
-        writer.writeAttribute("f", "a\rb\u0001");
+        writer.setPrefix("n", "urn:n");
+        writer.writeAttribute("urn:n", "f", "a\rb\u0001");
         writer.writeEndElement();
         writer.flush();
         String xml = out.toString("UTF-8");
