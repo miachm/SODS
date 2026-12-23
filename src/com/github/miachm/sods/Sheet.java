@@ -1040,20 +1040,39 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         if (handleUniformWriteFastPaths(rowStart, numRows, colStart, numCols, consumer)) {
             return;
         }
-        int row = rowStart;
-        for (Row rowBlock : getFieldForEditingRange(rows, Row::new, rowStart, numRows)) {
-            iterateRowCellsForUniformWriting(rowBlock, row - rowStart, colStart, numCols, consumer);
-            row += rowBlock.num_repeated;
+        int relRow = -rowStart; // negative before the range
+        for (int i = 0; relRow < numRows; i++) {
+            Row row = blockAt(rows, Row::new, i, relRow < 0 ? -relRow : numRows - relRow);
+            if (relRow >= 0) {
+                iterateRowCellsForUniformWriting(row, relRow, colStart, numCols, consumer);
+            }
+            relRow += row.num_repeated;
         }
     }
 
     private void iterateRowCellsForUniformWriting(Row row, int relRow, int colStart, int numCols, RangeIterator consumer) {
-        int relColumn = 0;
-        for (Cell cell : getFieldForEditingRange(row.cells, Cell::new, colStart, numCols)) {
-            Cell actual = cell.getGroup() != null ? cell.getGroup().getCell() : cell;
-            consumer.call(actual, relRow, relColumn);
+        int relColumn = -colStart; // negative before the range
+        for (int i = 0; relColumn < numCols; i++) {
+            Cell cell = blockAt(row.cells, Cell::new, i, relColumn < 0 ? -relColumn : numCols - relColumn);
+            if (relColumn >= 0) {
+                consumer.call(cell.getGroup() != null ? cell.getGroup().getCell() : cell, relRow, relColumn);
+            }
             relColumn += cell.num_repeated;
         }
+    }
+
+    /** The block at index, split if it is longer than maxLength, or a new one of that length after the last block. */
+    private <T extends TableField> T blockAt(List<T> fields, Supplier<T> fieldSupplier, int index, int maxLength) {
+        if (index == fields.size()) {
+            T field = fieldSupplier.get();
+            field.num_repeated = maxLength;
+            fields.add(field);
+            return field;
+        }
+        if (fields.get(index).num_repeated > maxLength) {
+            splitField(fields, index, maxLength);
+        }
+        return fields.get(index);
     }
 
     /**
