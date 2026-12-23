@@ -313,14 +313,14 @@ class SheetParser {
             }
             sheet.setRangeValueUniform(positionX, 1, positionY, numberColumnsRepeated, value);
 
+            // ODF 1.3 part 3, 19.619: a cell's own style, else the row's default, else its column's
             Style style = stylesParser.getCellStyle(instance.getAttribValue("table:style-name"));
-            boolean columnStyles = style == null;
             if (style == null) style = rowDefaultStyles.get(sheet.getMaxRows() - 1);
             if (style != null && !style.isDefault()) {
                 sheet.setRangeStyleUniform(positionX, 1, positionY, numberColumnsRepeated, style);
             }
-            if (columnStyles) {
-                // each cell of an unstyled run takes its own column's default style
+            if (style == null) {
+                // each cell of the run takes its own column's default style
                 for (Map.Entry<Integer, Style> entry
                         : columnDefaultStyles.subMap(positionY, positionY + numberColumnsRepeated).entrySet()) {
                     sheet.setRangeStyleUniform(positionX, 1, entry.getKey(), 1, entry.getValue());

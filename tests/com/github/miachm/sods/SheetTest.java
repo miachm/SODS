@@ -6,9 +6,13 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import static org.testng.Assert.assertNotEquals;
 import static org.testng.Assert.assertNull;
@@ -752,5 +756,54 @@ public class SheetTest {
         Sheet read = saveAndLoad(sheet); // A1:C1 are saved as one run of empty cells
         assertFalse(read.getRange(0, 1).getStyle().isBold());
         assertTrue(read.getRange(0, 2).getStyle().isBold());
+    }
+
+    @Test
+    public void aRowDefaultStyleWinsOverAColumnDefaultStyle() throws Exception {
+        Sheet sheet = new Sheet("A", 2, 2);
+        Style bold = new Style();
+        bold.setBold(true);
+        sheet.setDefaultColumnCellStyle(1, bold);
+        sheet.getRange(0, 0).setFontItalic(true);
+        sheet.getRange(1, 1).setValue("x"); // written without a style name
+        SpreadSheet spread = new SpreadSheet();
+        spread.appendSheet(sheet);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        spread.save(out);
+
+        // give row 2 the italic style of A1 as its default cell style
+        byte[] ods = editContentXml(out.toByteArray(), content -> {
+            String italic = content.split("<table:table-cell table:style-name=\"", 2)[1].split("\"", 2)[0];
+            int row2 = content.indexOf("<table:table-row", content.indexOf("<table:table-row") + 1);
+            return content.substring(0, row2) + "<table:table-row table:default-cell-style-name=\"" + italic + "\""
+                    + content.substring(row2 + "<table:table-row".length());
+        });
+        Style read = new SpreadSheet(new ByteArrayInputStream(ods)).getSheet(0).getRange(1, 1).getStyle();
+        assertTrue(read.isItalic()); // ODF 1.3 part 3, 19.619
+        assertFalse(read.isBold());
+    }
+
+    private static byte[] editContentXml(byte[] ods, java.util.function.UnaryOperator<String> edit) throws IOException {
+        ByteArrayOutputStream result = new ByteArrayOutputStream();
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(ods));
+             ZipOutputStream out = new ZipOutputStream(result)) {
+            ZipEntry entry;
+            while ((entry = in.getNextEntry()) != null) {
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) > 0) {
+                    bytes.write(buffer, 0, read);
+                }
+                byte[] data = bytes.toByteArray();
+                if (entry.getName().equals("content.xml")) {
+                    data = edit.apply(new String(data, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+                }
+                out.putNextEntry(new ZipEntry(entry.getName()));
+                out.write(data);
+                out.closeEntry();
+            }
+        }
+        return result.toByteArray();
     }
 }
