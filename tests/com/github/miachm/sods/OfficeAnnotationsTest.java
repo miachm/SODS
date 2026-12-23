@@ -126,7 +126,7 @@ public class OfficeAnnotationsTest {
         assertTrue(content, content.contains("office:value-type=\"string\"") && !content.contains("string-value"));
     }
 
-    private static String readContentXml(byte[] ods) throws IOException {
+    static String readContentXml(byte[] ods) throws IOException {
         ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(ods));
         try {
             ZipEntry entry;
