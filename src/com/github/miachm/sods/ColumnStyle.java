@@ -10,8 +10,8 @@ class ColumnStyle implements Cloneable {
     private static final double EQUIVALENCE_CM = 10;
     private static final double EQUIVALENCE_PX = 0.264583333;
     private static final double EQUIVALENCE_IN = (2.54 * 10);
-    private static final double EQUIVALENCE_PT = 72.0 / 25.4;
-    private static final double EQUIVALENCE_PC = 6.0 / 25.4;
+    private static final double EQUIVALENCE_PT = 25.4 / 72.0;
+    private static final double EQUIVALENCE_PC = 25.4 / 6.0;
 
     public Double getWidth() {
         return width;
