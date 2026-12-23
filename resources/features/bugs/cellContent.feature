@@ -87,3 +87,32 @@ Feature: Bugs related to invalid cell value content in SODS
       | v     |
       | v     |
       | Total |
+
+  Scenario: Spaces and tabs in cell text are written as ODF elements
+    # the value holds a real tab character between "b" and "c"; the first of the three
+    # spaces follows text, so it is written as is and the other two as text:s
+    Given an empty Spreadsheet
+    Given a sheet "A", size 1x1
+    When set the value "a   b	c" in cell 0,0
+    When the client appends the sheet contained in World.sheet
+    And save the spreadsheet in the memory
+    Then gets the "content.xml" entry in the spreadsheet saved in the memory
+    When gets the first tag "text:s" of the xml entry
+    Then the tag has the attribute "text:c" with the value "2"
+    Then gets the "content.xml" entry in the spreadsheet saved in the memory
+    When gets the first tag "text:tab" of the xml entry
+
+  Scenario Outline: A leading or trailing space, or a space after a line break, is written as text:s
+    Given an empty Spreadsheet
+    Given a sheet "A", size 1x1
+    When set the value <value> in cell 0,0
+    When the client appends the sheet contained in World.sheet
+    And save the spreadsheet in the memory
+    Then gets the "content.xml" entry in the spreadsheet saved in the memory
+    When gets the first tag "text:s" of the xml entry
+
+    Examples:
+      | value  |
+      | " a"   |
+      | "a "   |
+      | "\n a" |

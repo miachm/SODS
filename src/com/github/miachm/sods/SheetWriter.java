@@ -231,6 +231,63 @@ class SheetWriter {
         out.writeEndElement();
     }
 
+    /**
+     * Writes cell text, with tabs and line breaks as text:tab and text:line-break.
+     * A single space between other characters is written as is, as ODF keeps it; leading and
+     * trailing spaces, spaces after a tab or line break and the extra spaces of a run are written
+     * as text:s.
+     * Runs of other characters are written together, see writeRun.
+     */
+    private static void writeText(XMLStreamWriter out, String text) throws XMLStreamException {
+        int start = 0; // first character not yet written
+        int i = 0;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            boolean plainSpace = c == ' ' && i > 0 && i + 1 < text.length() && !isWhitespace(text.charAt(i - 1));
+            if (!isWhitespace(c) || plainSpace) {
+                i++;
+                continue;
+            }
+            writeRun(out, text, start, i);
+            if (c == ' ') {
+                int count = 1;
+                while (i + count < text.length() && text.charAt(i + count) == ' ') {
+                    count++;
+                }
+                out.writeStartElement(TEXT, "s");
+                if (count > 1) {
+                    out.writeAttribute(TEXT, "c", String.valueOf(count));
+                }
+                out.writeEndElement();
+                i += count;
+            } else if (c == '\t') {
+                out.writeEmptyElement(TEXT, "tab");
+                i++;
+            } else {
+                out.writeEmptyElement(TEXT, "line-break");
+                i++;
+            }
+            start = i;
+        }
+        writeRun(out, text, start, text.length());
+    }
+
+    /** Writes text[start, end) in chunks, so the XML writer never copies a long text whole. */
+    private static void writeRun(XMLStreamWriter out, String text, int start, int end) throws XMLStreamException {
+        while (start < end) {
+            int stop = Math.min(end, start + 8192);
+            if (stop < end && Character.isHighSurrogate(text.charAt(stop - 1))) {
+                stop--; // keep a surrogate pair in one call
+            }
+            out.writeCharacters(text.substring(start, stop));
+            start = stop;
+        }
+    }
+
+    private static boolean isWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n';
+    }
+
     private void writeValue(XMLStreamWriter out, Cell cell) throws XMLStreamException {
         if (!cell.hasLinkedValues()) {
             Object v = cell.getValue();
@@ -251,32 +308,7 @@ class SheetWriter {
                 out.writeStartElement(TEXT, "p");
                 String text = XmlText.clean(v.toString());
 
-                for (int i = 0; i < text.length(); i++) {
-                    if (text.charAt(i) == ' ') {
-                        out.writeStartElement(TEXT, "s");
-                        int cnt = 0;
-                        while (i+cnt < text.length() && text.charAt(i + cnt) == ' ') {
-                            cnt++;
-                        }
-                        if (cnt > 1)
-                            out.writeAttribute(TEXT, "c", "" + cnt);
-                        i += cnt - 1 ;
-                        out.writeEndElement();
-                    }
-                    else if (text.charAt(i) == '\t') {
-                        out.writeEmptyElement(TEXT, "tab");
-                    }
-                    else if (text.charAt(i) == '\n') {
-                        out.writeEmptyElement(TEXT, "line-break");
-                    }
-                    else if (Character.isHighSurrogate(text.charAt(i)) && i + 1 < text.length() && Character.isLowSurrogate(text.charAt(i + 1))) {
-                        // write surrogate pair
-                        out.writeCharacters("" + text.charAt(i) + text.charAt(i + 1));
-                        i++;
-                    }
-                    else
-                        out.writeCharacters("" + text.charAt(i));
-                }
+                writeText(out, text);
 
                 out.writeEndElement();
             }
@@ -284,7 +316,7 @@ class SheetWriter {
         else {
             List<LinkedValue> links = cell.getLinkedValues();
             if (links != null && !links.isEmpty()) {
-                OfficeValueType.ofJavaType(String.class).write("", out);
+                out.writeAttribute(OFFICE, "value-type", "string"); // the value is the link text
 
                 for (LinkedValue link : links) {
                     out.writeStartElement(TEXT, "p");
@@ -309,8 +341,7 @@ class SheetWriter {
                 String[] lines = XmlText.clean(annotation.getMsg()).split("\n", -1);
                 for (String line : lines) {
                     out.writeStartElement(TEXT, "p");
-                    if (!line.isEmpty())
-                        out.writeCharacters(line);
+                    writeText(out, line);
                     out.writeEndElement();
                 }
             }
