@@ -829,4 +829,14 @@ public class SheetTest {
         assertNotEquals(cleared, empty);
         assertNotEquals(empty, cleared);
     }
+
+    @Test
+    public void savingDoesNotChangeTheHashOfMergedCells() throws Exception {
+        Sheet saved = new Sheet("A", 1, 4);
+        saved.getDataRange().merge();
+        Sheet unsaved = (Sheet) saved.clone();
+        OdsBuilder.save(saved); // joins the covered cells into one repeated cell
+        assertEquals(saved, unsaved);
+        assertEquals(saved.hashCode(), unsaved.hashCode());
+    }
 }

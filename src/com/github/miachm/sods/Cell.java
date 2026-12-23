@@ -231,7 +231,7 @@ class Cell extends TableField {
     {
         GroupCell groupCell = getGroup();
         if (groupCell != null && groupCell.getCell() != this)
-            return groupCell.hashCode(); // a covered cell: hash only what equals() compares
+            return groupCell.hashCode(); // a covered cell has no content of its own; its row counts the repeats
 
         int result = value != null ? value.hashCode() : 0;
         result = 31 * result + (formula != null ? formula.hashCode() : 0);
