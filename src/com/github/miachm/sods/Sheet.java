@@ -596,17 +596,67 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         return -1;
     }
 
+    /**
+     * Get the first column of a row with a value, formula, annotation or link. Cells that only have
+     * a style are skipped. Every column of a merged cell with content counts.
+     *
+     * @param row The 0-based row index
+     * @return The 0-based column index, or -1 if the row has no content
+     * @throws IndexOutOfBoundsException if the row is not in the sheet
+     */
+    public int getFirstColumnWithContent(int row) {
+        int column = 0;
+        for (Cell run : storedCells(row)) {
+            if (hasContent(run)) {
+                return column;
+            }
+            column += run.num_repeated;
+        }
+        return -1;
+    }
+
+    /**
+     * Get the last column of a row with a value, formula, annotation or link.
+     *
+     * @param row The 0-based row index
+     * @return The 0-based column index, or -1 if the row has no content
+     * @throws IndexOutOfBoundsException if the row is not in the sheet
+     * @see #getFirstColumnWithContent(int)
+     */
+    public int getLastColumnWithContent(int row) {
+        int last = -1;
+        int end = 0;
+        for (Cell run : storedCells(row)) {
+            end += run.num_repeated;
+            if (hasContent(run)) {
+                last = end - 1;
+            }
+        }
+        return last;
+    }
+
+    private List<Cell> storedCells(int row) {
+        if (row < 0 || row >= numRows) {
+            throw new IndexOutOfBoundsException("Row " + row + " is not in the sheet, which has " + numRows + " rows");
+        }
+        return readRow(row).cells;
+    }
+
     private static boolean hasContent(Row row) {
         for (Cell cell : row.cells) {
-            if (cell.getGroup() != null) {
-                cell = cell.getGroup().getCell(); // content of a merged cell is in its top-left cell
-            }
-            if (cell.getValue() != null || cell.getFormula() != null || cell.getAnnotation() != null
-                    || cell.hasLinkedValues()) {
+            if (hasContent(cell)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean hasContent(Cell cell) {
+        if (cell.getGroup() != null) {
+            cell = cell.getGroup().getCell(); // content of a merged cell is in its top-left cell
+        }
+        return cell.getValue() != null || cell.getFormula() != null || cell.getAnnotation() != null
+                || cell.hasLinkedValues();
     }
 
     /**
@@ -895,10 +945,14 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         return getFieldForEditing(item.cells, Cell::new, column);
     }
 
+    private Row readRow(int row) {
+        // the stored row runs add up to numRows, so the last row is in the last run
+        return row == numRows - 1 ? rows.get(rows.size() - 1) : findRow(row);
+    }
+
     /** The cell stored at (row, column), or null if none is stored. Unlike getCell, it does not split the stored runs. */
     Cell readCell(int row, int column) {
-        // the stored row runs add up to numRows, so the last row is in the last run
-        Row item = row == numRows - 1 ? rows.get(rows.size() - 1) : findRow(row);
+        Row item = readRow(row);
         if (item == null) {
             return null;
         }
@@ -1839,9 +1893,10 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     }
 
     /**
-     * @deprecated Use getMaxRow() instead
-     * Return the last row of the sheet which contains useful data
-     * @return The index of the last row
+     * Return the number of rows in this sheet, like getMaxRows().
+     *
+     * @deprecated Use {@link #getMaxRows()}, or {@link #getLastRowWithContent()} for the last row with data
+     * @return The number of rows
      */
     public int getLastRow()
     {
@@ -1849,9 +1904,10 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     }
 
     /**
-     * @deprecated Use getMaxColumn() instead
-     * Return the last column of the sheet which contains useful data
-     * @return The index of the last column
+     * Return the number of columns in this sheet, like getMaxColumns().
+     *
+     * @deprecated Use {@link #getMaxColumns()}, or {@link #getLastColumnWithContent(int)} for the last column with data
+     * @return The number of columns
      */
     public int getLastColumn()
     {
