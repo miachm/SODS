@@ -1,11 +1,9 @@
 package com.github.miachm.sods;
 
-import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -49,7 +47,7 @@ class MacroWriter {
 
         for (Macro macro : macros) {
             entries.add(new FileEntry(
-                    "Basic/" + LIBRARY_NAME + "/" + macro.getName() + ".xml",
+                    "Basic/" + LIBRARY_NAME + "/" + XmlText.replaceInvalid(macro.getName()) + ".xml", // as in the manifest
                     "text/xml",
                     buildModuleXml(macro)));
         }
@@ -60,8 +58,7 @@ class MacroWriter {
     private static byte[] buildTopLevelIndex() throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try {
-            XMLStreamWriter w = XMLOutputFactory.newInstance().createXMLStreamWriter(
-                    new OutputStreamWriter(baos, "UTF-8"));
+            XMLStreamWriter w = XmlCleaningWriter.create(baos);
             w.writeStartDocument("UTF-8", "1.0");
             w.setPrefix("library", LIBRARY_NS);
             w.writeStartElement(LIBRARY_NS, "libraries");
@@ -87,8 +84,7 @@ class MacroWriter {
     private static byte[] buildLibraryIndex(List<Macro> macros) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try {
-            XMLStreamWriter w = XMLOutputFactory.newInstance().createXMLStreamWriter(
-                    new OutputStreamWriter(baos, "UTF-8"));
+            XMLStreamWriter w = XmlCleaningWriter.create(baos);
             w.writeStartDocument("UTF-8", "1.0");
             w.setPrefix("library", LIBRARY_NS);
             w.writeStartElement(LIBRARY_NS, "library");
@@ -115,8 +111,7 @@ class MacroWriter {
     private static byte[] buildModuleXml(Macro macro) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try {
-            XMLStreamWriter w = XMLOutputFactory.newInstance().createXMLStreamWriter(
-                    new OutputStreamWriter(baos, "UTF-8"));
+            XMLStreamWriter w = XmlCleaningWriter.create(baos);
             w.writeStartDocument("UTF-8", "1.0");
             w.setPrefix(SCRIPT_PREFIX, SCRIPT_NS);
             w.writeStartElement(SCRIPT_NS, "module");
