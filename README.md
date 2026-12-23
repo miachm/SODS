@@ -65,6 +65,8 @@ Right now you can:
     - Horizontal and vertical text alignment
     - Text wrapping
     - Conditional formatting
+    - Number, currency, percentage, date and time formats
+- Reading and writing hyperlinks
 - Reading and writing chart objects with series data (Bar, Line...)
 - Embedding images into sheets.
 - Apply hashed password protection
