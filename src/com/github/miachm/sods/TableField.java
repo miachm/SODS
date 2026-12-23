@@ -38,7 +38,10 @@ class TableField implements Cloneable  {
         }
     }
 
-    /** A hash that agrees with sameItems: the item at position p, from 0, has the weight 2p + 1. */
+    /**
+     * A hash that agrees with sameItems: the item at position p, from 0, has the weight 2p + 1.
+     * The hash of a filler must be 0, as items that are not stored do not count.
+     */
     static <T extends TableField> int hashItems(List<T> items, ToIntFunction<T> hash) {
         int result = 0;
         long start = 0;

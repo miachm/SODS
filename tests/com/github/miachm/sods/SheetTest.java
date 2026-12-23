@@ -831,6 +831,35 @@ public class SheetTest {
     }
 
     @Test
+    public void sizesAreComparedHoweverRowsAndColumnsAreStored() {
+        Sheet plain = new Sheet("A", 3, 3);
+        Sheet sized = new Sheet("A", 3, 3);
+        sized.setRowHeight(1, 9.0);
+        assertNotEquals(sized, plain);
+        sized.setRowHeight(1, null);
+        sized.setColumnWidth(1, 9.0);
+        assertNotEquals(sized, plain);
+        sized.setColumnWidth(1, null);
+
+        int stored = sized.columns.size();
+        assertEquals(sized, plain);
+        assertEquals(sized.hashCode(), plain.hashCode());
+        assertEquals(sized.columns.size(), stored); // comparing only reads
+    }
+
+    @Test
+    public void aValueAfterTheStoredCellsIsCompared() {
+        Sheet[] sheets = {new Sheet("A", 1, 1), new Sheet("A", 1, 1)};
+        for (Sheet sheet : sheets) {
+            sheet.appendColumns(2);
+            sheet.insertRowsAfter(0, 1); // a row without stored cells
+        }
+        sheets[1].getRange(1, 2).setValue("x");
+        assertNotEquals(sheets[0], sheets[1]);
+        assertNotEquals(sheets[1], sheets[0]);
+    }
+
+    @Test
     public void savingDoesNotChangeTheHashOfMergedCells() throws Exception {
         Sheet saved = new Sheet("A", 1, 4);
         saved.getDataRange().merge();
