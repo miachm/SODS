@@ -21,7 +21,8 @@ import java.util.function.Supplier;
 public class Sheet implements Cloneable,Comparable<Sheet> {
 
     List<Column> columns = new ArrayList<>();
-    List<Row> rows = new ArrayList<>();
+    RowList rows = new RowList();
+    private RowPosition lastRead; // where the last readCell found its row
     private CellStore cellStore;
     private String name;
     private int numColumns = 0;
@@ -106,6 +107,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     void repeatLastRow(int times) {
         rows.get(rows.size() - 1).num_repeated += times;
         numRows += times;
+        lastRead = null;
     }
 
     /**
@@ -161,7 +163,8 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
 
         Map<Cell, Cell> mergedCellCopies = new IdentityHashMap<>(); // original -> copy
         List<Cell> merged = new ArrayList<>();
-        copy.rows = new ArrayList<>(rows.size());
+        copy.rows = new RowList();
+        copy.lastRead = null;
         for (Row row : rows) {
             Row rowCopy = (Row) row.clone();
             for (int i = 0; i < row.cells.size(); i++) {
@@ -895,7 +898,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     /** The cell stored at (row, column), or null if none is stored. Unlike getCell, it does not split the stored runs. */
     Cell readCell(int row, int column) {
         // the stored row runs add up to numRows, so the last row is in the last run
-        Row item = row == numRows - 1 ? rows.get(rows.size() - 1) : find(rows, row);
+        Row item = row == numRows - 1 ? rows.get(rows.size() - 1) : findRow(row);
         if (item == null) {
             return null;
         }
@@ -904,6 +907,53 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
             return cell.getGroup().getCell();
         }
         return cell;
+    }
+
+    /** Finds the row run holding row, starting from the last one found while the rows are unchanged. */
+    private Row findRow(int row) {
+        RowPosition position = lastRead;
+        int index = 0;
+        int start = 0;
+        boolean valid = position != null && position.version == rows.version() && position.numRows == numRows;
+        if (valid && position.start <= row) {
+            index = position.index;
+            start = position.start;
+        }
+        for (; index < rows.size(); index++) {
+            Row item = rows.get(index);
+            if (row < start + item.num_repeated) {
+                if (!valid || position.index != index) {
+                    lastRead = new RowPosition(rows.version(), index, start, numRows);
+                }
+                return item;
+            }
+            start += item.num_repeated;
+        }
+        return null;
+    }
+
+    /**
+     * Without adding or removing a run, row runs change only by deletes, which lower numRows,
+     * or by repeatLastRow, which forgets lastRead. So a position holds while the version and numRows stay the same.
+     */
+    static final class RowList extends ArrayList<Row> {
+        int version() {
+            return modCount;
+        }
+    }
+
+    private static final class RowPosition {
+        private final int version;
+        private final int index;
+        private final int start;
+        private final int numRows;
+
+        private RowPosition(int version, int index, int start, int numRows) {
+            this.version = version;
+            this.index = index;
+            this.start = start;
+            this.numRows = numRows;
+        }
     }
 
     private static <T extends TableField> T find(List<T> fields, int index) {

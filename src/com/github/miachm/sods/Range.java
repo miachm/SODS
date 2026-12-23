@@ -2,6 +2,8 @@ package com.github.miachm.sods;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -973,14 +975,20 @@ public class Range {
     }
 
     /**
-     * Add a linked value for all the cells in this range.
+     * Add a linked value for all the cells in this range. Merged cells get it once.
      *
      * @param linkedValue The linked value to be added
      *
      * @see LinkedValue
      */
     public void addLinkedValue(LinkedValue linkedValue) {
-        iterateRangeUniform((cell, row, column) -> cell.addLinkedValue(linkedValue));
+        // every cell of a merge gives its top-left cell
+        Set<Cell> merges = Collections.newSetFromMap(new IdentityHashMap<>());
+        iterateRangeUniform((cell, row, column) -> {
+            if (cell.getGroup() == null || merges.add(cell)) {
+                cell.addLinkedValue(linkedValue);
+            }
+        });
     }
 
     /**

@@ -57,13 +57,13 @@ public class OfficePercentage {
     }
 
     /**
-     * It prints a representation of the percentage in a '%' format
+     * It prints a representation of the percentage in a '%' format, or "" when there is no value
      */
 
     @Override
     public String toString() {
         if (this.value == null)
-            return null;
+            return "";
         else
             return "" + (this.value * 100.0) + "%";
     }
