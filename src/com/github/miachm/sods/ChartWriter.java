@@ -4,7 +4,6 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.List;
@@ -150,8 +149,7 @@ class ChartWriter {
     private byte[] writeChartContent(ChartEntry entry) throws XMLStreamException, UnsupportedEncodingException {
         Chart chart = entry.chart;
         ByteArrayOutputStream output = new ByteArrayOutputStream(1024);
-        XMLStreamWriter out = javax.xml.stream.XMLOutputFactory.newInstance().createXMLStreamWriter(
-                new OutputStreamWriter(output, "utf-8"));
+        XMLStreamWriter out = XmlCleaningWriter.create(output);
 
         out.writeStartDocument("UTF-8", "1.0");
         out.setPrefix("office", OFFICE);
@@ -532,8 +530,7 @@ class ChartWriter {
 
     private byte[] writeChartStyles() throws XMLStreamException, UnsupportedEncodingException {
         ByteArrayOutputStream output = new ByteArrayOutputStream(512);
-        XMLStreamWriter out = javax.xml.stream.XMLOutputFactory.newInstance().createXMLStreamWriter(
-                new OutputStreamWriter(output, "utf-8"));
+        XMLStreamWriter out = XmlCleaningWriter.create(output);
         out.writeStartDocument("UTF-8", "1.0");
         out.setPrefix("office", OFFICE);
         out.writeStartElement(OFFICE, "document-styles");
@@ -550,8 +547,7 @@ class ChartWriter {
 
     private byte[] writeChartMeta() throws XMLStreamException, UnsupportedEncodingException {
         ByteArrayOutputStream output = new ByteArrayOutputStream(512);
-        XMLStreamWriter out = javax.xml.stream.XMLOutputFactory.newInstance().createXMLStreamWriter(
-                new OutputStreamWriter(output, "utf-8"));
+        XMLStreamWriter out = XmlCleaningWriter.create(output);
         out.writeStartDocument("UTF-8", "1.0");
         out.setPrefix("office", OFFICE);
         out.writeStartElement(OFFICE, "document-meta");

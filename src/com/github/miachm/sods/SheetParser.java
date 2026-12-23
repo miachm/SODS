@@ -16,7 +16,7 @@ class SheetParser {
     private final OdsOptionParameters options;
     private final ChartObjectRegistry chartObjectRegistry;
     private final ImageObjectRegistry imageObjectRegistry;
-    private final Map<Integer, Style> columnDefaultStyles = new HashMap<>();
+    private final NavigableMap<Integer, Style> columnDefaultStyles = new TreeMap<>();
     private final Map<Integer, Style> rowDefaultStyles = new HashMap<>();
     private final Set<Pair<Vector, Vector>> groupCells = new HashSet<>();
 
@@ -313,11 +313,18 @@ class SheetParser {
             }
             sheet.setRangeValueUniform(positionX, 1, positionY, numberColumnsRepeated, value);
 
+            // ODF 1.3 part 3, 19.619: a cell's own style, else the row's default, else its column's
             Style style = stylesParser.getCellStyle(instance.getAttribValue("table:style-name"));
-            if (style == null) style = columnDefaultStyles.get(column);
             if (style == null) style = rowDefaultStyles.get(sheet.getMaxRows() - 1);
             if (style != null && !style.isDefault()) {
                 sheet.setRangeStyleUniform(positionX, 1, positionY, numberColumnsRepeated, style);
+            }
+            if (style == null) {
+                // each cell of the run takes its own column's default style
+                for (Map.Entry<Integer, Style> entry
+                        : columnDefaultStyles.subMap(positionY, positionY + numberColumnsRepeated).entrySet()) {
+                    sheet.setRangeStyleUniform(positionX, 1, entry.getKey(), 1, entry.getValue());
+                }
             }
 
             Range range = sheet.getRange(positionX, positionY, 1, numberColumnsRepeated);

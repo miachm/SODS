@@ -189,22 +189,36 @@ class Cell extends TableField {
         if (o == null || getClass() != o.getClass()) return false;
 
         Cell cell = (Cell) o;
+        return num_repeated == cell.num_repeated && contentEquals(cell);
+    }
 
+    /** Equal apart from how many times the cell is repeated. */
+    boolean contentEquals(Cell cell) {
         GroupCell groupCell = getGroup();
+        GroupCell otherGroup = cell.getGroup();
+        // a merged cell only equals a cell of the same merge
+        if ((groupCell == null) != (otherGroup == null)) {
+            return false;
+        }
 
         if (groupCell != null) {
-            if (!groupCell.equals(cell.getGroup())) {
+            if (!groupCell.equals(otherGroup)) {
                 return false;
             }
-            if (groupCell.getCell() != this){
-                return groupCell.getCell().equals(cell.getGroup().getCell());
+            // the top-left cell holds the merge: if it equaled a covered cell, saving would fold them into one
+            boolean covered = groupCell.getCell() != this;
+            boolean otherCovered = otherGroup.getCell() != cell;
+            if (covered != otherCovered) {
+                return false;
+            }
+            if (covered) {
+                return true; // covered cells have no content of their own
             }
         }
 
         if (!Objects.equals(value, cell.value)) return false;
         if (!Objects.equals(formula, cell.formula)) return false;
         if (!Objects.equals(annotation, cell.annotation)) return false;
-        if (!Objects.equals(num_repeated, cell.num_repeated)) return false;
         if (!Objects.equals(linkedValues, cell.linkedValues)) return false;
         return style.equals(cell.style); // getStyle() replaces the shared default style
     }
@@ -214,7 +228,7 @@ class Cell extends TableField {
     {
         GroupCell groupCell = getGroup();
         if (groupCell != null && groupCell.getCell() != this)
-            return groupCell.getCell().hashCode();
+            return 31 * groupCell.hashCode() + num_repeated; // a covered cell: hash only what equals() compares
 
         int result = value != null ? value.hashCode() : 0;
         result = 31 * result + (formula != null ? formula.hashCode() : 0);
