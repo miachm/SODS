@@ -123,6 +123,8 @@ public class MergeCellsTest {
         assertTrue(sheet.getRange(1, 1, 1, 2).isCovered()); // B2:C2
         assertFalse(sheet.getRange(0, 1, 2, 2).isCovered()); // with the top-left cell
         assertFalse(sheet.getRange(1, 2, 2, 1).isCovered()); // C3 is not merged
+        assertFalse(sheet.getRange(1, 2, 1, 2).isCovered()); // D2 is not merged
+        assertFalse(sheet.getRange(1, 1, 0, 0).isCovered()); // no cells
 
         sheet.insertRowBefore(0);
         assertEquals(coveredCells(sheet), "C2 B3 C3");

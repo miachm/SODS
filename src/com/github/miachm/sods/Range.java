@@ -968,9 +968,9 @@ public class Range {
 
     /**
      * Determines if every cell of this range is hidden under a merge.
-     * The top-left cell of a merge is not covered. The other cells are, and reading them returns its content.
+     * The top-left cell of a merge is not covered. Reading a covered cell returns the content of the top-left cell.
      *
-     * @return True if the range has only covered cells
+     * @return True if the range has only covered cells, false if it has no cells
      */
     public boolean isCovered()
     {
@@ -983,7 +983,7 @@ public class Range {
                 }
             }
         }
-        return true;
+        return getNumValues() > 0;
     }
 
     /**
