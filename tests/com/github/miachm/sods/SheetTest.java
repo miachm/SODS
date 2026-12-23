@@ -741,4 +741,16 @@ public class SheetTest {
         d.setColumnWidth(2, 2.0);
         assertNotEquals(c, d);
     }
+
+    @Test
+    public void eachCellOfARunKeepsItsColumnStyle() {
+        Sheet sheet = new Sheet("A", 1, 4);
+        Style bold = new Style();
+        bold.setBold(true);
+        sheet.setDefaultColumnCellStyle(2, bold);
+        sheet.getRange(0, 3).setValue("x");
+        Sheet read = saveAndLoad(sheet); // A1:C1 are saved as one run of empty cells
+        assertFalse(read.getRange(0, 1).getStyle().isBold());
+        assertTrue(read.getRange(0, 2).getStyle().isBold());
+    }
 }
