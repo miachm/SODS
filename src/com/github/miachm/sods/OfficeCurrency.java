@@ -116,6 +116,6 @@ public class OfficeCurrency {
         if (currency == null && currencyCode != null) {
             return value + " " + currencyCode; // the format would show the default locale's currency
         }
-        return format.format(value);
+        return "" + format.format(value);
     }
 }
