@@ -14,7 +14,7 @@ import java.util.Random;
 import static org.testng.Assert.assertEquals;
 
 /**
- * Random edits to a Sheet and a plain model must agree, also after save/load.
+ * Random edits to a Sheet and a plain model must agree, also after save/load and more edits.
  * -Dfuzz.seeds=N runs N seeds (default 200); -Dfuzz.seed=N replays one.
  */
 public class RandomizedSheetModelTest {
@@ -92,19 +92,26 @@ public class RandomizedSheetModelTest {
         model.insertRows(0, startRows);
         List<String> log = new ArrayList<>();
         try {
-            for (int step = 0; step < 60; step++) {
+            for (int step = 1; step <= 60; step++) {
                 log.add(step(random, sheet, model));
                 assertMatchesModel(sheet, model);
+                if (step % 20 == 0) {
+                    log.add("save/load");
+                    sheet = saveAndLoad(sheet);
+                    assertMatchesModel(sheet, model);
+                }
             }
-            SpreadSheet spread = new SpreadSheet();
-            spread.appendSheet(sheet);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            spread.save(out);
-            log.add("save/load");
-            assertLoaded(new SpreadSheet(new ByteArrayInputStream(out.toByteArray())).getSheet(0), model);
         } catch (Exception | AssertionError e) {
-            throw new AssertionError("seed " + seed + " after " + log, e);
+            throw new AssertionError("seed " + seed + ": " + e + " after " + log, e);
         }
+    }
+
+    private static Sheet saveAndLoad(Sheet sheet) throws Exception {
+        SpreadSheet spread = new SpreadSheet();
+        spread.appendSheet(sheet);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        spread.save(out);
+        return new SpreadSheet(new ByteArrayInputStream(out.toByteArray())).getSheet(0);
     }
 
     private static String step(Random random, Sheet sheet, Model model) {
@@ -211,17 +218,6 @@ public class RandomizedSheetModelTest {
         }
         for (int c = 0; c < model.cols(); c++) {
             assertEquals(sheet.getColumnWidth(c), model.widths.get(c), "width of column " + c);
-        }
-    }
-
-    /** Save/load may drop trailing empty rows and columns, so only values are compared. */
-    private static void assertLoaded(Sheet sheet, Model model) {
-        for (int r = 0; r < model.rows(); r++) {
-            for (int c = 0; c < model.cols(); c++) {
-                boolean inside = r < sheet.getMaxRows() && c < sheet.getMaxColumns();
-                Object actual = inside ? sheet.getRange(r, c).getValue() : null;
-                assertEquals(actual, model.cells.get(r).get(c), "loaded value at " + r + "," + c);
-            }
         }
     }
 }
