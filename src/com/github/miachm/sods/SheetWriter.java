@@ -37,8 +37,10 @@ class SheetWriter {
             }
             if (sheet.isProtected()) {
                 out.writeAttribute(TABLE, "protected", "true");
-                out.writeAttribute(TABLE, "protection-key", sheet.getHashedPassword());
-                out.writeAttribute(TABLE, "protection-key-digest-algorithm", sheet.getHashedAlgorithm());
+                if (sheet.getHashedPassword() != null) {
+                    out.writeAttribute(TABLE, "protection-key", sheet.getHashedPassword());
+                    out.writeAttribute(TABLE, "protection-key-digest-algorithm", sheet.getHashedAlgorithm());
+                }
             }
 
             writeShapes(out, sheet);
