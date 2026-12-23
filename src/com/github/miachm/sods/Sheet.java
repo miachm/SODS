@@ -1120,7 +1120,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
             consumer.call(cell.getGroup() != null ? cell.getGroup().getCell() : cell, 0, 0);
             return true;
         }
-        if (numRows == 1 && rowStart == this.numRows - 1) {
+        if (numRows == 1 && rowStart == this.numRows - 1) { // loading writes the last row, which must not search from the top
             int lastIdx = rows.size() - 1;
             Row lastRow = rows.get(lastIdx);
             if (lastRow.num_repeated > 1) {

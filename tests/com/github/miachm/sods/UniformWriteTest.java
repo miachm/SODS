@@ -37,6 +37,11 @@ public class UniformWriteTest {
         assertFalse(sheet.getRange(20, 1).getStyle().isBold());
         assertFalse(sheet.getRange(20, 3).getStyle().isBold());
         assertEquals(sheet.getRange(20, 2).getStyle().getBackgroundColor(), grey);
+
+        sheet.getRange(25, 1, 10, 1).setValue("y"); // ends inside another stored row
+        assertEquals(sheet.getRange(24, 1).getValue(), "x");
+        assertEquals(sheet.getRange(34, 1).getValue(), "y");
+        assertEquals(sheet.getRange(35, 1).getValue(), "x");
     }
 
     @Test
