@@ -161,6 +161,12 @@ class StylesParser {
                         }
                         style.setVerticalTextAligment(pos);
                     }
+
+                    String wrap = instance.getAttribValue("fo:wrap-option");
+                    if (wrap != null) style.setWrap(wrap.equals("wrap"));
+
+                    Borders borders = readBorders(instance);
+                    if (borders != null) style.setBorders(borders);
                     break;
 
                 case "style:paragraph-properties":
@@ -186,6 +192,60 @@ class StylesParser {
             }
         }
         return style;
+    }
+
+    /** Reads the fo:border attributes; null if there is no visible border. */
+    private static Borders readBorders(XmlReaderInstance instance) {
+        String all = instance.getAttribValue("fo:border");
+        String top = instance.getAttribValue("fo:border-top");
+        String bottom = instance.getAttribValue("fo:border-bottom");
+        String left = instance.getAttribValue("fo:border-left");
+        String right = instance.getAttribValue("fo:border-right");
+
+        if (isBorderOff(all)) {
+            all = null;
+        } else if (isBorderOff(top) || isBorderOff(bottom) || isBorderOff(left) || isBorderOff(right)) {
+            // Borders cannot turn off one side of a global border, so give each side its own
+            if (top == null) top = all;
+            if (bottom == null) bottom = all;
+            if (left == null) left = all;
+            if (right == null) right = all;
+            all = null;
+        }
+
+        Borders borders = new Borders();
+        if (all != null) {
+            borders.setBorder(true);
+            borders.setBorderProperties(all);
+        }
+        if (top != null && !isBorderOff(top)) {
+            borders.setBorderTop(true);
+            borders.setBorderTopProperties(top);
+        }
+        if (bottom != null && !isBorderOff(bottom)) {
+            borders.setBorderBottom(true);
+            borders.setBorderBottomProperties(bottom);
+        }
+        if (left != null && !isBorderOff(left)) {
+            borders.setBorderLeft(true);
+            borders.setBorderLeftProperties(left);
+        }
+        if (right != null && !isBorderOff(right)) {
+            borders.setBorderRight(true);
+            borders.setBorderRightProperties(right);
+        }
+        return borders.anyBorder() ? borders : null;
+    }
+
+    /** True if a border is given but its line style is none or hidden, or it is blank. */
+    private static boolean isBorderOff(String border) {
+        if (border == null) return false;
+        String value = border.trim();
+        if (value.isEmpty()) return true;
+        for (String part : value.split("\\s+")) {
+            if (part.equals("none") || part.equals("hidden")) return true;
+        }
+        return false;
     }
 
     private ColumnStyle readColumnStyleEntry(XmlReaderInstance reader) {
