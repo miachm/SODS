@@ -636,9 +636,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     }
 
     private List<Cell> storedCells(int row) {
-        if (row < 0 || row >= numRows) {
-            throw new IndexOutOfBoundsException("Row " + row + " is not in the sheet, which has " + numRows + " rows");
-        }
+        checkRowRange(row);
         return readRow(row).cells;
     }
 
