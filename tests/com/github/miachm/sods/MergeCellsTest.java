@@ -2,6 +2,8 @@ package com.github.miachm.sods;
 
 import org.testng.annotations.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 
@@ -133,5 +135,46 @@ public class MergeCellsTest {
                 .map(range -> range.getRow() + "," + range.getColumn())
                 .collect(Collectors.joining(" "));
         assertEquals("0,1 0,2 1,2", merges); // B1:B3, C1:D1, C2:C4
+    }
+
+    @Test
+    public void mergesAndTheirNeighboursSurviveSaveAndLoad() throws Exception {
+        Sheet sheet = new Sheet("S", 6, 5);
+        sheet.getRange(1, 3).setValue("z");
+        sheet.getRange(0, 0, 2, 3).merge();
+        sheet.getRange(3, 0, 2, 2).merge();
+        Sheet read = saveAndLoad(sheet);
+        assertEquals("z", read.getRange(1, 3).getValue());
+        assertEquals("0,0 2x3 3,0 2x2", merges(read));
+    }
+
+    @Test
+    public void rowsInsideAMergeAreNotRepeated() throws Exception {
+        Sheet sheet = new Sheet("S", 4, 1);
+        sheet.getDataRange().merge();
+        SpreadSheet spread = new SpreadSheet();
+        spread.appendSheet(sheet);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        spread.save(out);
+        String content = OfficeAnnotationsTest.readContentXml(out.toByteArray());
+        assertFalse(content.contains("number-rows-repeated"));
+        assertEquals("0,0 4x1", merges(saveAndLoad(sheet)));
+    }
+
+    private static Sheet saveAndLoad(Sheet sheet) throws Exception {
+        SpreadSheet spread = new SpreadSheet();
+        spread.appendSheet(sheet);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        spread.save(out);
+        return new SpreadSheet(new ByteArrayInputStream(out.toByteArray())).getSheet(0);
+    }
+
+    private static String merges(Sheet sheet) {
+        StringBuilder result = new StringBuilder();
+        for (Range range : sheet.getDataRange().getMergedCells()) { // in row order
+            result.append(range.getRow()).append(',').append(range.getColumn()).append(' ')
+                    .append(range.getNumRows()).append('x').append(range.getNumColumns()).append(' ');
+        }
+        return result.toString().trim();
     }
 }
