@@ -1677,14 +1677,57 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     void compact()
     {
         trim(columns);
+        dropTrailingEmptyCells();
+        for (Row row : rows)
+            trim(row.cells);
+        trim(rows);
+    }
+
+    /**
+     * A row stores cells only up to the last one used, so empty cells at its end are dropped.
+     * Cells in a column with a default cell style, or with an image anchored in them, stay:
+     * only a written cell takes the column's style, and the writer puts images in written cells.
+     */
+    private void dropTrailingEmptyCells()
+    {
+        int keepColumns = 0;
+        int column = 0;
+        for (Column c : columns) {
+            column += c.num_repeated;
+            if (!c.column_style.getDefaultCellStyleDangerous().isDefault()) {
+                keepColumns = column;
+            }
+        }
+        List<SheetImage> anchored = new ArrayList<>();
+        for (SheetImage image : images) {
+            if (image.getAnchorRow() != null && image.getAnchorColumn() != null) {
+                anchored.add(image);
+            }
+        }
+        anchored.sort(Comparator.comparingInt(SheetImage::getAnchorRow));
+
+        int next = 0;
+        int rowStart = 0;
         for (Row row : rows) {
-            // a row stores cells only up to the last one used, so trailing empty cells are dropped
-            while (!row.cells.isEmpty() && row.cells.get(row.cells.size() - 1).isEmpty()) {
+            int rowEnd = rowStart + row.num_repeated;
+            int keep = keepColumns;
+            for (; next < anchored.size() && anchored.get(next).getAnchorRow() < rowEnd; next++) {
+                keep = Math.max(keep, anchored.get(next).getAnchorColumn() + 1);
+            }
+            int stored = 0;
+            for (Cell cell : row.cells) {
+                stored += cell.num_repeated;
+            }
+            while (!row.cells.isEmpty()) {
+                Cell last = row.cells.get(row.cells.size() - 1);
+                if (!last.isEmpty() || stored - last.num_repeated < keep) {
+                    break;
+                }
+                stored -= last.num_repeated;
                 row.cells.remove(row.cells.size() - 1);
             }
-            trim(row.cells);
+            rowStart = rowEnd;
         }
-        trim(rows);
     }
 
     private <T extends TableField> void trim(List<T> fields)

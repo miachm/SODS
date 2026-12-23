@@ -714,5 +714,23 @@ public class SheetTest {
         Sheet bold = new Sheet("A", 3, 3);
         bold.getRange(1, 1).setFontBold(true);
         assertFalse(empty.equals(bold)); // a styled cell is not empty
+        Sheet formula = new Sheet("A", 3, 3);
+        formula.getRange(1, 1).setFormula("=1");
+        formula.getRange(1, 1).setValue(null);
+        assertFalse(empty.equals(formula));
+    }
+
+    @Test
+    public void emptyCellsWithAColumnStyleOrAnImageAreKept() {
+        Sheet sheet = new Sheet("A", 3, 3);
+        Style bold = new Style();
+        bold.setBold(true);
+        sheet.setDefaultColumnCellStyle(2, bold);
+        sheet.getRange(1, 2).setValue(null);
+        assertTrue(saveAndLoad(sheet).getRange(1, 2).getStyle().isBold()); // only a written cell takes it
+
+        Sheet image = new Sheet("A", 3, 3);
+        image.addImage(image.getRange(2, 1), new byte[]{1}, "image/png");
+        assertEquals(1, saveAndLoad(image).getImages().size()); // images are written in their cell
     }
 }
