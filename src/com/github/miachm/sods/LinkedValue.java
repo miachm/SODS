@@ -57,11 +57,26 @@ public class LinkedValue {
         this(uri.toString(), text);
     }
 
-    String getHref() {
+    /** Creates a value with the link as it is written in the file. */
+    static LinkedValue ofHref(String text, String href) {
+        return new LinkedValue(href, text);
+    }
+
+    /**
+     * Returns the target of the link.
+     *
+     * @return The target: a URL, or something like {@code #Sheet1.A1} for a cell of the document
+     */
+    public String getHref() {
         return href;
     }
 
-    String getText() {
+    /**
+     * Returns the text displayed for the link.
+     *
+     * @return The text of the link
+     */
+    public String getText() {
         return text;
     }
 

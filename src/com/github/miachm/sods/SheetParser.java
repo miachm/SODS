@@ -318,6 +318,10 @@ class SheetParser {
             }
             sheet.setRangeValueUniform(positionX, 1, positionY, numberColumnsRepeated, value);
 
+            // before the style: setting a text removes the ISO date format
+            Range range = sheet.getRange(positionX, positionY, 1, numberColumnsRepeated);
+            readCellContent(instance, range, positionX, positionY);
+
             // ODF 1.3 part 3, 19.619: a cell's own style, else the row's default, else its column's
             Style style = stylesParser.getCellStyle(instance.getAttribValue("table:style-name"));
             if (style == null) style = rowDefaultStyles.get(sheet.getMaxRows() - 1);
@@ -332,8 +336,6 @@ class SheetParser {
                 }
             }
 
-            Range range = sheet.getRange(positionX, positionY, 1, numberColumnsRepeated);
-            readCellContent(instance, range, positionX, positionY);
             if (value != null || formula != null || rows != 1 || columns != 1 || range.getValue() != null
                     || range.getAnnotation() != null || (!longRun && instance.getAttribValue("table:style-name") != null)) {
                 lastContentRow = Math.max(lastContentRow, positionX + rows - 1);
@@ -350,7 +352,8 @@ class SheetParser {
     }
 
     private void readCellContent(XmlReaderInstance cellReader, Range range, int row, int column) {
-        StringBuffer s = new StringBuffer();
+        StringBuilder s = new StringBuilder();
+        List<LinkedValue> links = new ArrayList<>();
         boolean firstTextElement = true;
 
         XmlReaderInstance textElement;
@@ -367,26 +370,40 @@ class SheetParser {
             if (firstTextElement) firstTextElement = false;
             else s.append("\n");
 
-            XmlReaderInstance spanElement;
-            while ((spanElement = textElement.nextElement("text:s", "text:tab", "text:line-break", XmlReaderInstance.CHARACTERS)) != null) {
-                if (spanElement.getTag().equals("text:s")) {
-                    int num = tryParseTextCAttribute(spanElement);
-                    while (num-- > 0) s.append(" ");
-                } else if (spanElement.getTag().equals("text:tab")) {
-                    int num = tryParseTextCAttribute(spanElement);
-                    while (num-- > 0) s.append("\t");
-                } else if (spanElement.getTag().equals("text:line-break")) {
-                    s.append("\n");
-                }
-
-                String spanContent = spanElement.getContent();
-                if (spanContent != null) s.append(spanContent);
-            }
+            readCellText(textElement, s, links);
         }
 
         Object value = range.getValue();
         if (s.length() > 0 && (value == null || value instanceof String)) {
             range.setValue(s.toString());
+            // a number keeps its type instead: a linked value is always text
+            if (!links.isEmpty()) range.setLinkedValues(links);
+        }
+    }
+
+    private void readCellText(XmlReaderInstance element, StringBuilder s, List<LinkedValue> links) {
+        XmlReaderInstance spanElement;
+        while ((spanElement = element.nextElement("text:s", "text:tab", "text:line-break", "text:a",
+                XmlReaderInstance.CHARACTERS)) != null) {
+            if (spanElement.getTag().equals("text:a")) {
+                int start = s.length();
+                readCellText(spanElement, s, links);
+                String href = spanElement.getAttribValue("xlink:href");
+                if (href != null) links.add(LinkedValue.ofHref(s.substring(start), href));
+                continue;
+            }
+            if (spanElement.getTag().equals("text:s")) {
+                int num = tryParseTextCAttribute(spanElement);
+                while (num-- > 0) s.append(" ");
+            } else if (spanElement.getTag().equals("text:tab")) {
+                int num = tryParseTextCAttribute(spanElement);
+                while (num-- > 0) s.append("\t");
+            } else if (spanElement.getTag().equals("text:line-break")) {
+                s.append("\n");
+            }
+
+            String spanContent = spanElement.getContent();
+            if (spanContent != null) s.append(spanContent);
         }
     }
 
