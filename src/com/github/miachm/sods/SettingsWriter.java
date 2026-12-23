@@ -4,7 +4,6 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
 
 import static com.github.miachm.sods.OpenDocumentNamespaces.*;
 
@@ -20,8 +19,7 @@ class SettingsWriter {
     static void writeSettings(SpreadSheet spread, ChartWriter.PackageEntryWriter entryWriter)
             throws IOException, XMLStreamException {
         ByteArrayOutputStream output = new ByteArrayOutputStream(1024);
-        XMLStreamWriter out = javax.xml.stream.XMLOutputFactory.newInstance().createXMLStreamWriter(
-                new OutputStreamWriter(output, "utf-8"));
+        XMLStreamWriter out = XmlCleaningWriter.create(output);
 
         out.writeStartDocument("UTF-8", "1.0");
         out.setPrefix("office", OFFICE);

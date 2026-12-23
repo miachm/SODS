@@ -906,6 +906,7 @@ public class Range {
             }
             cell.setGroup(groupCell);
         });
+        sheet.addMerge(groupCell);
     }
 
     private boolean rowInRange(int row)
@@ -942,8 +943,11 @@ public class Range {
             for (int i = 0; i < range.getNumRows(); i++){
                 for (int j = 0; j < range.getNumColumns(); j++) {
                     Cell cell = sheet.getCell(range.getRow()+i,range.getColumn()+j);
-                    if (i > 0 || j > 0)
+                    if (i > 0 || j > 0) {
                         cell.clear();
+                    } else {
+                        sheet.removeMerge(cell.getGroup());
+                    }
                     cell.setGroup(null);
                 }
             }

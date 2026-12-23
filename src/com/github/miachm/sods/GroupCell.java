@@ -1,8 +1,10 @@
 package com.github.miachm.sods;
 
+// The position changes in place as rows and columns move, so do not keep
+// a GroupCell in a hashed or sorted collection across edits.
 final class GroupCell implements Comparable<GroupCell> {
-    private final Vector cord;
-    private final Vector length;
+    private Vector cord;
+    private Vector length;
     private final Cell cell;
 
     public GroupCell(Vector cord, Vector length, Cell cell) {
@@ -13,6 +15,18 @@ final class GroupCell implements Comparable<GroupCell> {
 
     public Vector getCord() {
         return cord;
+    }
+
+    void setCord(Vector cord) {
+        this.cord = cord;
+    }
+
+    void setLength(Vector length) {
+        this.length = length;
+    }
+
+    boolean isSingleCell() {
+        return length.getX() == 1 && length.getY() == 1;
     }
 
     public Vector getLength() {

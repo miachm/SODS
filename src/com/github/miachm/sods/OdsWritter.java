@@ -1,13 +1,10 @@
 package com.github.miachm.sods;
 
-import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.OutputStreamWriter;
-import java.io.UnsupportedEncodingException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -87,8 +84,7 @@ class OdsWritter {
     private void writeManifest() {
         try {
             ByteArrayOutputStream output = new ByteArrayOutputStream(1024);
-            XMLStreamWriter out = XMLOutputFactory.newInstance().createXMLStreamWriter(
-                    new OutputStreamWriter(output, "utf-8"));
+            XMLStreamWriter out = XmlCleaningWriter.create(output);
 
             out.writeStartDocument("UTF-8", "1.0");
             out.setPrefix("manifest", MANIFEST);
@@ -128,8 +124,7 @@ class OdsWritter {
 
     private void writeSpreadsheet() throws IOException, XMLStreamException {
         ByteArrayOutputStream output = new ByteArrayOutputStream(10*1024);
-        XMLStreamWriter out = XMLOutputFactory.newInstance().createXMLStreamWriter(
-                new OutputStreamWriter(output, "utf-8"));
+        XMLStreamWriter out = XmlCleaningWriter.create(output);
 
         out.writeStartDocument("UTF-8", "1.0");
         out.setPrefix("office", OFFICE);
