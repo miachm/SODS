@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -30,16 +31,17 @@ final class DataFormat {
     // every child of a data style; the ones with no format code make the style unsupported
     private static final String[] CHILD_TAGS = {
             "number:number", "number:scientific-number", "number:text", "number:currency-symbol", "number:text-content",
-            "number:boolean", "number:year", "number:month", "number:day", "number:day-of-week", "number:hours",
+            "number:boolean", "number:era", "number:year", "number:month", "number:day", "number:day-of-week", "number:hours",
             "number:minutes", "number:seconds", "number:am-pm", "number:fill-character", "loext:fill-character",
             "style:text-properties", "style:map",
-            "number:fraction", "number:era", "number:quarter", "number:week-of-year", "number:embedded-text"
+            "number:fraction", "number:quarter", "number:week-of-year", "number:embedded-text"
     };
 
     private static final Pattern NUMBER = Pattern.compile("([#0][#0,]*)?(\\.[0#]+)?([eE][+-]0+)?");
     private static final Pattern CONDITION = Pattern.compile("(<=|>=|<>|<|>|=)(-?\\d+(?:\\.\\d+)?)");
     private static final Pattern MAP_CONDITION =
             Pattern.compile("value\\(\\)(<=|>=|<>|!=|<|>|=)(-?\\d+(?:\\.\\d+)?)");
+    private static final Pattern CALENDAR = Pattern.compile("~[A-Za-z0-9_-]+");
     private static final Pattern LOCALE = Pattern.compile("[a-z]{2,3}(-[A-Z]{2})?");
     private static final Pattern WITH_LOCALE = Pattern.compile("\\$(.*)-([a-z]{2,3}(?:-[A-Z]{2})?)", Pattern.DOTALL);
     private static final Pattern WITH_LCID = Pattern.compile("\\$(.+)-[0-9A-Fa-f]{3,8}", Pattern.DOTALL);
@@ -58,10 +60,14 @@ final class DataFormat {
 
     private enum Type {
         LITERAL, FILL, NUMBER, PERCENT, CURRENCY, TEXT, BOOLEAN,
-        YEAR, MONTH, DAY, HOURS, MINUTES, SECONDS, AM_PM;
+        ERA, YEAR, MONTH, DAY, HOURS, MINUTES, SECONDS, AM_PM;
 
         boolean isDateOrTime() {
-            return ordinal() >= YEAR.ordinal();
+            return ordinal() >= ERA.ordinal();
+        }
+
+        boolean isDate() {
+            return isDateOrTime() && ordinal() <= DAY.ordinal();
         }
     }
 
@@ -69,7 +75,7 @@ final class DataFormat {
     private static final class Part {
         final Type type;
         final String text;
-        final String locale; // of a currency symbol, or null
+        final String locale; // of a currency symbol, or the calendar of a date part; can be null
 
         Part(Type type, String text, String locale) {
             this.type = type;
@@ -83,6 +89,7 @@ final class DataFormat {
         String color;
         String condition;
         String locale;
+        String calendar; // while parsing a code: the one of the next date parts
         final List<Part> parts = new ArrayList<>();
 
         void add(Type type, String text) {
@@ -111,13 +118,25 @@ final class DataFormat {
             return false;
         }
 
+        boolean isDate() {
+            for (Part part : parts) {
+                if (part.type.isDate()) return true;
+            }
+            return false;
+        }
+
         String toCode() {
             StringBuilder code = new StringBuilder();
             if (color != null) code.append('[').append(color).append(']');
             if (condition != null) code.append('[').append(condition).append(']');
             if (locale != null) code.append("[$-").append(locale).append(']');
             boolean date = isDateOrTime();
+            String current = null;
             for (Part part : parts) {
+                if (part.type.isDate() && part.locale != null && !part.locale.equals(current)) {
+                    current = part.locale;
+                    code.append("[~").append(current).append(']');
+                }
                 switch (part.type) {
                     case LITERAL:
                         appendLiteral(code, part.text, date);
@@ -196,7 +215,7 @@ final class DataFormat {
             } else if (code.regionMatches(true, i, "AM/PM", 0, 5)) {
                 section.add(Type.AM_PM, "AM/PM");
                 i += 5;
-            } else if ("YMDHS".indexOf(Character.toUpperCase(c)) >= 0) {
+            } else if ("GYMDHS".indexOf(Character.toUpperCase(c)) >= 0) {
                 int end = endOfRun(code, i);
                 String letters = code.substring(i, end).toUpperCase(Locale.ROOT);
                 if (letters.charAt(0) == 'S' && end + 1 < code.length() && code.charAt(end) == '.'
@@ -205,7 +224,7 @@ final class DataFormat {
                     letters += code.substring(end, decimals);
                     end = decimals;
                 }
-                section.parts.add(datePart(code, letters));
+                section.parts.add(datePart(code, letters, section.calendar));
                 i = end;
             } else if (c == '#' || c == '0' || (c == '.' && i + 1 < code.length() && "#0".indexOf(code.charAt(i + 1)) >= 0)) {
                 Matcher number = NUMBER.matcher(code);
@@ -277,6 +296,8 @@ final class DataFormat {
             section.add(type, "[" + upper + "]");
         } else if (content.startsWith("$-") && LOCALE.matcher(content.substring(2)).matches()) {
             section.locale = content.substring(2);
+        } else if (CALENDAR.matcher(content).matches()) {
+            section.calendar = content.substring(1);
         } else if (content.length() > 1 && content.startsWith("$") && !content.startsWith("$-")) {
             Matcher matcher = WITH_LOCALE.matcher(content);
             if (matcher.matches()) {
@@ -290,17 +311,20 @@ final class DataFormat {
         }
     }
 
-    private static Part datePart(String code, String letters) {
+    private static Part datePart(String code, String letters, String calendar) {
         int length = letters.length();
         switch (letters.charAt(0)) {
+            case 'G':
+                if (length <= 3) return new Part(Type.ERA, length <= 2 ? "G" : "GGG", calendar);
+                break;
             case 'Y':
-                if (length <= 4) return new Part(Type.YEAR, length <= 2 ? "YY" : "YYYY", null);
+                if (length <= 4) return new Part(Type.YEAR, length <= 2 ? "YY" : "YYYY", calendar);
                 break;
             case 'M':
-                if (length <= 4) return new Part(Type.MONTH, letters, null);
+                if (length <= 4) return new Part(Type.MONTH, letters, calendar);
                 break;
             case 'D':
-                if (length <= 4) return new Part(Type.DAY, letters, null);
+                if (length <= 4) return new Part(Type.DAY, letters, calendar);
                 break;
             case 'H':
                 if (length <= 2) return new Part(Type.HOURS, letters, null);
@@ -389,6 +413,7 @@ final class DataFormat {
                 }
             }
             joinLiterals(section);
+            if (section.calendar != null && !section.isDate()) throw invalid(code, "a calendar needs a date");
 
             int numbers = section.count(Type.NUMBER);
             int percents = section.count(Type.PERCENT);
@@ -475,6 +500,7 @@ final class DataFormat {
             boolean isLong = "long".equals(child.getAttribValue("number:style"));
             Type time = null;
             String code = null;
+            String calendar = child.getAttribValue("number:calendar");
             switch (child.getTag()) {
                 case "number:number":
                     section.add(Type.NUMBER, readNumber(child, style.getTag().equals("number:number-style")));
@@ -499,18 +525,21 @@ final class DataFormat {
                 case "number:boolean":
                     section.add(Type.BOOLEAN, BOOLEAN);
                     break;
+                case "number:era":
+                    section.parts.add(new Part(Type.ERA, isLong ? "GGG" : "G", calendar));
+                    break;
                 case "number:year":
-                    section.add(Type.YEAR, isLong ? "YYYY" : "YY");
+                    section.parts.add(new Part(Type.YEAR, isLong ? "YYYY" : "YY", calendar));
                     break;
                 case "number:month":
                     boolean name = "true".equals(child.getAttribValue("number:textual"));
-                    section.add(Type.MONTH, name ? (isLong ? "MMMM" : "MMM") : (isLong ? "MM" : "M"));
+                    section.parts.add(new Part(Type.MONTH, name ? (isLong ? "MMMM" : "MMM") : (isLong ? "MM" : "M"), calendar));
                     break;
                 case "number:day":
-                    section.add(Type.DAY, isLong ? "DD" : "D");
+                    section.parts.add(new Part(Type.DAY, isLong ? "DD" : "D", calendar));
                     break;
                 case "number:day-of-week":
-                    section.add(Type.DAY, isLong ? "DDDD" : "DDD");
+                    section.parts.add(new Part(Type.DAY, isLong ? "DDDD" : "DDD", calendar));
                     break;
                 case "number:hours":
                     time = Type.HOURS;
@@ -595,6 +624,7 @@ final class DataFormat {
             if (parts.size() != others.size()) return false;
             for (int j = 0; j < parts.size(); j++) {
                 if (parts.get(j).type != others.get(j).type) return false;
+                if (parts.get(j).type.isDate() && !Objects.equals(parts.get(j).locale, others.get(j).locale)) return false;
             }
         }
         return true;
@@ -726,6 +756,9 @@ final class DataFormat {
         }
         for (Part part : section.parts) {
             writePart(out, part);
+            if (part.type.isDate() && part.locale != null) {
+                out.writeAttribute(DATATYPE, "calendar", part.locale);
+            }
         }
         if (section.parts.isEmpty()) writeTextElement(out, "text", "");
         for (Map.Entry<String, String> map : maps.entrySet()) {
@@ -741,7 +774,7 @@ final class DataFormat {
         if (section.count(Type.BOOLEAN) > 0) return "boolean-style";
         if (section.count(Type.PERCENT) > 0) return "percentage-style";
         if (section.count(Type.CURRENCY) > 0) return "currency-style";
-        if (section.count(Type.YEAR) + section.count(Type.MONTH) + section.count(Type.DAY) > 0) return "date-style";
+        if (section.isDate()) return "date-style";
         return section.isDateOrTime() ? "time-style" : "number-style";
     }
 
@@ -769,6 +802,9 @@ final class DataFormat {
                 break;
             case NUMBER:
                 writeNumber(out, part.text);
+                break;
+            case ERA:
+                writeUnit(out, "era", code.length() == 3);
                 break;
             case YEAR:
                 writeUnit(out, "year", code.length() == 4);
