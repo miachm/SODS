@@ -283,35 +283,52 @@ public class MergeCellsTest {
     }
 
     @Test
-    public void loadingAddsTheRowsAndColumnsOfAMerge() throws Exception {
-        Sheet sheet = loadMergeInB2(3, 2);
+    public void loadingAddsTheRowsAndColumnsOfMerges() throws Exception {
+        String wideMerge = "<table:table-row><table:table-cell table:number-columns-spanned=\"4\"/></table:table-row>";
+        Sheet sheet = loadMerges(wideMerge, "3x1", "2x1");
+        assertEquals("0,0 1x4 1,0 3x1 1,1 2x1", merges(sheet));
         assertEquals(4, sheet.getMaxRows());
-        assertEquals(3, sheet.getMaxColumns());
-        assertEquals("1,1 3x2", merges(sheet));
-        assertEquals("x", sheet.getRange(3, 2).getValue());
-        assertEquals("1,1 3x2", merges(saveAndLoad(sheet)));
+        assertEquals(4, sheet.getMaxColumns());
 
-        // up to the sheet limits
-        assertEquals("1,1 1048575x1", merges(loadMergeInB2(1048575, 1)));
-        assertEquals("1,1 1x16383", merges(loadMergeInB2(1, 16383)));
+        sheet = loadMerges("", "3x2");
+        assertEquals("0,0 3x2", merges(sheet));
+        assertEquals("x", sheet.getRange(2, 1).getValue());
+        assertEquals("0,0 3x2", merges(saveAndLoad(sheet)));
+
+        // up to the sheet limits; the second merge is too much
+        assertEquals("0,0 1048576x1", merges(loadMerges("", "1048576x1", "2x1")));
+        assertEquals("0,0 2x1", merges(loadMerges("", "2x1", "1048576x1")));
+        assertEquals("0,0 1x16384", merges(loadMerges("", "1x16384")));
     }
 
     @Test
     public void loadingIgnoresAMergeThatGoesTooFar() throws Exception {
-        for (int[] size : new int[][]{{1048576, 1}, {1, 16384}, {1048575, 2}, {Integer.MAX_VALUE, Integer.MAX_VALUE}}) {
-            Sheet sheet = loadMergeInB2(size[0], size[1]);
+        for (String size : new String[]{"1048577x1", "1x16385", "524289x2", "262144x16384", "2147483647x2147483647"}) {
+            Sheet sheet = loadMerges("", size);
             assertEquals("", merges(sheet));
-            assertEquals(2, sheet.getMaxRows());
-            assertEquals(2, sheet.getMaxColumns());
-            assertEquals("x", sheet.getRange(1, 1).getValue());
+            assertEquals(1, sheet.getMaxRows());
+            assertEquals(1, sheet.getMaxColumns());
+            assertEquals("x", sheet.getRange(0, 0).getValue());
         }
+        String emptyRows = "<table:table-row table:number-rows-repeated=\"20000\"><table:table-cell/></table:table-row>";
+        for (String size : new String[]{"1048576x1", "2147483647x1"}) {
+            Sheet sheet = loadMerges(emptyRows, size);
+            assertEquals("", merges(sheet));
+            assertEquals("x", sheet.getRange(20000, 0).getValue());
+        }
+        assertEquals("", merges(loadMerges("", "1x1", "1x2147483647")));
     }
 
-    private static Sheet loadMergeInB2(int rows, int columns) throws Exception {
-        return OdsBuilder.load("", "", "<table:table-row><table:table-cell/></table:table-row>"
-                + "<table:table-row><table:table-cell/><table:table-cell office:value-type=\"string\""
-                + " table:number-rows-spanned=\"" + rows + "\" table:number-columns-spanned=\"" + columns + "\">"
-                + "<text:p>x</text:p></table:table-cell></table:table-row>");
+    /** Loads the rows, then a row where each cell has a merge of this size, such as 3x2 for 3 rows and 2 columns. */
+    private static Sheet loadMerges(String rows, String... sizes) throws Exception {
+        StringBuilder cells = new StringBuilder();
+        for (String size : sizes) {
+            String[] length = size.split("x");
+            cells.append("<table:table-cell office:value-type=\"string\" table:number-rows-spanned=\"").append(length[0])
+                    .append("\" table:number-columns-spanned=\"").append(length[1])
+                    .append("\"><text:p>x</text:p></table:table-cell>");
+        }
+        return OdsBuilder.load("", "", rows + "<table:table-row>" + cells + "</table:table-row>");
     }
 
     private static Sheet saveAndLoad(Sheet sheet) throws Exception {

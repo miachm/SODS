@@ -20,7 +20,7 @@ class SheetParser {
     private final ImageObjectRegistry imageObjectRegistry;
     private final NavigableMap<Integer, Style> columnDefaultStyles = new TreeMap<>();
     private final Map<Integer, Style> rowDefaultStyles = new HashMap<>();
-    private final Set<Pair<Vector, Vector>> groupCells = new HashSet<>();
+    private final Set<Pair<Vector, Vector>> groupCells = new LinkedHashSet<>();
 
     public SheetParser(Sheet sheet, StylesParser stylesParser, SpreadSheet spread, OdsOptionParameters options,
                        ChartObjectRegistry chartObjectRegistry, ImageObjectRegistry imageObjectRegistry) {
@@ -121,7 +121,7 @@ class SheetParser {
     private void mergeCells() {
         int rows = sheet.getMaxRows();
         int columns = sheet.getMaxColumns();
-        long cells = 0; // every cell of a merge is stored separately
+        long cells = 0; // merging needs memory for every cell
         List<Pair<Vector, Vector>> merges = new ArrayList<>();
         for (Pair<Vector, Vector> merge : groupCells) {
             Vector length = merge.second;
@@ -367,7 +367,7 @@ class SheetParser {
 
             if (value != null || formula != null || rows != 1 || columns != 1 || range.getValue() != null
                     || range.getAnnotation() != null || (!longRun && instance.getAttribValue("table:style-name") != null)) {
-                lastContentRow = Math.max(lastContentRow, positionX + rows - 1);
+                lastContentRow = Math.max(lastContentRow, (int) Math.min((long) positionX + rows - 1, Integer.MAX_VALUE));
             }
             column = advance(column, numberColumnsRepeated);
         }
