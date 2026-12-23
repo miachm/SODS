@@ -105,10 +105,14 @@ public class OfficeCurrency {
      * For example:
      * 5EUR
      * 10USD
+     * or "" when there is no value
      */
 
     @Override
     public String toString() {
+        if (value == null) {
+            return "";
+        }
         if (currency == null && currencyCode != null) {
             return value + " " + currencyCode; // the format would show the default locale's currency
         }
