@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 
 /**
@@ -1676,29 +1677,30 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     /** Merges adjacent identical rows, columns and cells; content is unchanged. */
     void compact()
     {
-        trim(columns);
-        for (Row row : rows)
-            trim(row.cells);
-        trim(rows);
+        compact(columns, Column::contentEquals);
+        for (Row row : rows) {
+            compact(row.cells, Cell::contentEquals);
+        }
+        compact(rows, Row::contentEquals); // rows compare their compacted cells
     }
 
-    private <T extends TableField> void trim(List<T> fields)
+    /** Folds each run of neighbours that are the same into its first item. */
+    private static <T extends TableField> void compact(List<T> fields, BiPredicate<T, T> same)
     {
-        T last_item = null;
+        int kept = 0;
         for (int i = 0; i < fields.size(); i++) {
             T item = fields.get(i);
-            if (last_item != null) {
-                if (item.equals(last_item)) {
-                    last_item.num_repeated += item.num_repeated;
-                    fields.remove(i);
-                    i--;
-                }
-                else
-                    last_item = item;
+            if (kept > 0 && same.test(fields.get(kept - 1), item)) {
+                fields.get(kept - 1).num_repeated += item.num_repeated;
             }
-            else
-                last_item = item;
+            else {
+                if (kept != i) {
+                    fields.set(kept, item);
+                }
+                kept++;
+            }
         }
+        fields.subList(kept, fields.size()).clear();
     }
 
     /**

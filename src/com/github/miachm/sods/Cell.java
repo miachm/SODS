@@ -189,7 +189,11 @@ class Cell extends TableField {
         if (o == null || getClass() != o.getClass()) return false;
 
         Cell cell = (Cell) o;
+        return num_repeated == cell.num_repeated && contentEquals(cell);
+    }
 
+    /** Equal apart from how many times the cell is repeated. */
+    boolean contentEquals(Cell cell) {
         GroupCell groupCell = getGroup();
         GroupCell otherGroup = cell.getGroup();
         // a merged cell only equals a cell of the same merge
@@ -208,15 +212,13 @@ class Cell extends TableField {
                 return false;
             }
             if (covered) {
-                // covered cells have no content of their own, so only the repeat counts matter
-                return num_repeated == cell.num_repeated;
+                return true; // covered cells have no content of their own
             }
         }
 
         if (!Objects.equals(value, cell.value)) return false;
         if (!Objects.equals(formula, cell.formula)) return false;
         if (!Objects.equals(annotation, cell.annotation)) return false;
-        if (!Objects.equals(num_repeated, cell.num_repeated)) return false;
         if (!Objects.equals(linkedValues, cell.linkedValues)) return false;
         return style.equals(cell.style); // getStyle() replaces the shared default style
     }
