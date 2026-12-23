@@ -28,6 +28,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     private int numRows = 0;
     private Set<GroupCell> merges = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean isHidden = false;
+    private boolean isProtected = false;
     private String hashed_password = null;
     private String hash_algorithm = null;
     private Color tabColor = null;
@@ -1848,23 +1849,24 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     }
 
     /**
-     * Determines if this sheet is protected by a password or not
+     * Determines if this sheet is protected, with or without a password
      * @return True if it's protected
      */
     public boolean isProtected()
     {
-        return this.hashed_password != null;
+        return this.isProtected;
     }
 
     /**
      * Sets a password for a sheet (only the sheet, not the document!). SODS will ignore this setting but other consumers will ask for a password to the user
      * in order to access this specific sheet. In contrast with the global Spreadsheet method, this doesn't encrypt anything.
-     * @param key the password. Sets the password to null to disable the password protection
+     * @param key the password. Set it to null to remove the protection of the sheet
      * @throws IllegalArgumentException if the password parameter is empty
      * @throws NoSuchAlgorithmException if your java installation doesn't have SHA-256 hash encryption
      */
     public void setPassword(String key) throws NoSuchAlgorithmException {
         if (key == null) {
+            this.isProtected = false;
             this.hashed_password = null;
             this.hash_algorithm = null;
             return;
@@ -1877,12 +1879,15 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
                 key.getBytes(StandardCharsets.UTF_8)));
 
         this.hash_algorithm = "http://www.w3.org/2000/09/xmldsig#sha256";
+        this.isProtected = true;
     }
 
+    /** Marks the sheet as protected; a null password means protected without one. */
     void setRawPassword(String hashed_password, String algorithm) {
         if (algorithm == null)
             algorithm = "http://www.w3.org/2000/09/xmldsig#sha1";
 
+        this.isProtected = true;
         this.hashed_password = hashed_password;
         this.hash_algorithm = algorithm;
     }
