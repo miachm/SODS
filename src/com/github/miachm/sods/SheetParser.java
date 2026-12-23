@@ -35,8 +35,7 @@ class SheetParser {
         String tableStyleName = reader.getAttribValue("table:style-name");
         if (tableStyleName != null) setTableStyles(tableStyleName);
 
-        String protectedSheet = reader.getAttribValue("table:protected");
-        if (protectedSheet != null) {
+        if ("true".equals(reader.getAttribValue("table:protected"))) {
             String algorithm = reader.getAttribValue("table:protection-key-digest-algorithm");
             if (algorithm == null) algorithm = "http://www.w3.org/2000/09/xmldsig#sha1";
             String protectedKey = reader.getAttribValue("table:protection-key");
@@ -86,8 +85,9 @@ class SheetParser {
                 }
 
                 String visibility = instance.getAttribValue("table:visibility");
-                if ("collapse".equals(visibility)) sheet.hideRows(sheet.getMaxRows() - numRows, numRows);
-                if (!longRun && ("collapse".equals(visibility) || (style != null && !style.isDefault())))
+                boolean hidden = isHidden(visibility);
+                if (hidden) sheet.hideRows(sheet.getMaxRows() - numRows, numRows);
+                if (!longRun && (hidden || (style != null && !style.isDefault())))
                     lastContentRow = sheet.getMaxRows() - 1;
 
                 String rowStyleName = instance.getAttribValue("table:style-name");
@@ -117,6 +117,11 @@ class SheetParser {
         }
     }
 
+    /** True for rows and columns hidden by the user (collapse) or by a filter (filter). */
+    private static boolean isHidden(String visibility) {
+        return "collapse".equals(visibility) || "filter".equals(visibility);
+    }
+
     private void setTableStyles(String tableStyleName) {
         TableStyle style = stylesParser.getTableStyle(tableStyleName);
         if (style == null) return;
@@ -125,7 +130,7 @@ class SheetParser {
     }
 
     private void parseColumnProperties(XmlReaderInstance instance, Style style) {
-        boolean areHidden = "collapse".equals(instance.getAttribValue("table:visibility"));
+        boolean areHidden = isHidden(instance.getAttribValue("table:visibility"));
         int numColumns = 1;
         String columnsRepeated = instance.getAttribValue("table:number-columns-repeated");
         if (columnsRepeated != null) {

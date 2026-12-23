@@ -7,7 +7,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.util.Currency;
 import java.util.regex.Pattern;
 
 import static com.github.miachm.sods.OpenDocumentNamespaces.OFFICE;
@@ -47,14 +46,9 @@ enum OfficeValueType {
         @Override
         public Object read(XmlReaderInstance reader) {
             String tag = reader.getAttribValue("office:currency");
-            Currency currency = null;
-			if (tag != null) {
-                currency = Currency.getInstance(tag);
-			}
-
             Double value = parseDouble(reader.getAttribValue("office:value"));
 
-            return new OfficeCurrency(currency, value);
+            return OfficeCurrency.ofCode(tag, value);
         }
 
         @Override
@@ -68,8 +62,8 @@ enum OfficeValueType {
                     writer.writeAttribute(OFFICE, "value", formatDouble(currency.getValue()));
                 }
 
-                if (currency.getCurrency() != null)
-                    writer.writeAttribute(OFFICE, "currency", currency.getCurrency().getCurrencyCode());
+                if (currency.getCurrencyCode() != null)
+                    writer.writeAttribute(OFFICE, "currency", currency.getCurrencyCode());
             }
         }
     },

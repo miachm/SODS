@@ -28,6 +28,7 @@ public class OfficeValueObjectsTest {
     @Test
     public void missingValuesPrintAsEmpty() {
         assertEquals(new OfficeCurrency(EUR, null).toString(), "");
+        assertEquals(OfficeCurrency.ofCode("BTC", null).toString(), "");
         assertEquals(new OfficePercentage((Double) null).toString(), "");
     }
 
