@@ -84,8 +84,10 @@ class SheetWriter {
         int rowIndex = 0;
         for (Row row : sheet.getRowsInternal()) {
             int repeatRows = Math.max(1, row.num_repeated);
-            // rows inside a merge are written one by one, as ODF 1.3 part 3 section 19.681 asks
-            if (repeatRows > 1 && (hasMergedCells(row) || hasImagesInRowSpan(anchoredImages, rowIndex, repeatRows))) {
+            // written one by one: rows inside a merge, as ODF 1.3 part 3 section 19.681 asks,
+            // and rows with a formula, which LibreOffice cannot open repeated, or loses the formula
+            if (repeatRows > 1 && (hasMergedCells(row) || hasFormula(row)
+                    || hasImagesInRowSpan(anchoredImages, rowIndex, repeatRows))) {
                 for (int i = 0; i < repeatRows; i++) {
                     writeRow(out, row, 1, rowIndex + i, anchoredImages);
                 }
@@ -105,6 +107,15 @@ class SheetWriter {
         return false;
     }
 
+    private static boolean hasFormula(Row row) {
+        for (Cell cell : row.cells) {
+            if (cell.getFormula() != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void writeRow(XMLStreamWriter out, Row row, int repeatRows, int rowIndex,
                           Map<Long, List<SheetImage>> anchoredImages) throws XMLStreamException {
         out.writeStartElement(TABLE, "table-row");
@@ -116,7 +127,9 @@ class SheetWriter {
         int columnIndex = 0;
         for (Cell cell : row.cells) {
             int repeatColumns = Math.max(1, cell.num_repeated);
-            if (repeatColumns > 1 && hasImagesInColumnSpan(anchoredImages, rowIndex, columnIndex, repeatColumns)) {
+            // LibreOffice reads a repeated cell with a formula as one cell
+            if (repeatColumns > 1 && (cell.getFormula() != null
+                    || hasImagesInColumnSpan(anchoredImages, rowIndex, columnIndex, repeatColumns))) {
                 for (int i = 0; i < repeatColumns; i++) {
                     writeCell(out, cell, anchoredImages, rowIndex, columnIndex + i, 1);
                 }
