@@ -295,15 +295,16 @@ public class MergeCellsTest {
         assertEquals("x", sheet.getRange(2, 1).getValue());
         assertEquals("0,0 3x2", merges(saveAndLoad(sheet)));
 
-        // up to the sheet limits; the second merge is too much
+        // up to the sheet limits; the last merge is too much
         assertEquals("0,0 1048576x1", merges(loadMerges("", "1048576x1", "2x1")));
+        assertEquals("0,0 1048570x1 0,1 2x1 0,2 2x1", merges(loadMerges("", "1048570x1", "2x1", "2x1", "3x1")));
         assertEquals("0,0 2x1", merges(loadMerges("", "2x1", "1048576x1")));
         assertEquals("0,0 1x16384", merges(loadMerges("", "1x16384")));
     }
 
     @Test
     public void loadingIgnoresAMergeThatGoesTooFar() throws Exception {
-        for (String size : new String[]{"1048577x1", "1x16385", "524289x2", "262144x16384", "2147483647x2147483647"}) {
+        for (String size : new String[]{"1048577x1", "1x16385", "61681x17", "262144x16384", "2147483647x2147483647"}) {
             Sheet sheet = loadMerges("", size);
             assertEquals("", merges(sheet));
             assertEquals(1, sheet.getMaxRows());
@@ -314,6 +315,7 @@ public class MergeCellsTest {
         for (String size : new String[]{"1048576x1", "2147483647x1"}) {
             Sheet sheet = loadMerges(emptyRows, size);
             assertEquals("", merges(sheet));
+            assertEquals(20001, sheet.getMaxRows());
             assertEquals("x", sheet.getRange(20000, 0).getValue());
         }
         assertEquals("", merges(loadMerges("", "1x1", "1x2147483647")));

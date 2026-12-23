@@ -141,6 +141,9 @@ class SheetParser {
         }
         sheet.appendRows(rows - sheet.getMaxRows());
         sheet.appendColumns(columns - sheet.getMaxColumns());
+        // from right to left in each row, so that splitting the row does not move the cells still to merge
+        merges.sort(Comparator.<Pair<Vector, Vector>>comparingInt(merge -> merge.first.getX())
+                .thenComparingInt(merge -> -merge.first.getY()));
         for (Pair<Vector, Vector> merge : merges) {
             sheet.getRange(merge.first.getX(), merge.first.getY(), merge.second.getX(), merge.second.getY()).merge();
         }
@@ -367,7 +370,8 @@ class SheetParser {
 
             if (value != null || formula != null || rows != 1 || columns != 1 || range.getValue() != null
                     || range.getAnnotation() != null || (!longRun && instance.getAttribValue("table:style-name") != null)) {
-                lastContentRow = Math.max(lastContentRow, (int) Math.min((long) positionX + rows - 1, Integer.MAX_VALUE));
+                boolean tooManyRows = (long) positionX + rows > MAX_ROWS; // then the merge is ignored
+                lastContentRow = Math.max(lastContentRow, tooManyRows ? positionX : positionX + rows - 1);
             }
             column = advance(column, numberColumnsRepeated);
         }
