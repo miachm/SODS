@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 
 /**
@@ -25,6 +26,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     private String name;
     private int numColumns = 0;
     private int numRows = 0;
+    private Set<GroupCell> merges = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean isHidden = false;
     private String hashed_password = null;
     private String hash_algorithm = null;
@@ -156,7 +158,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         Sheet copy = (Sheet) super.clone();
         copy.cellStore = new LegacyRleCellStore(copy);
 
-        Map<Cell, Cell> copiedAnchors = new IdentityHashMap<>(); // merged cells only
+        Map<Cell, Cell> mergedCellCopies = new IdentityHashMap<>(); // original -> copy
         List<Cell> merged = new ArrayList<>();
         copy.rows = new ArrayList<>(rows.size());
         for (Row row : rows) {
@@ -164,19 +166,25 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
             for (int i = 0; i < row.cells.size(); i++) {
                 Cell cell = rowCopy.cells.get(i);
                 if (cell.getGroup() != null) {
-                    copiedAnchors.put(row.cells.get(i), cell);
+                    mergedCellCopies.put(row.cells.get(i), cell);
                     merged.add(cell);
                 }
             }
             copy.rows.add(rowCopy);
         }
-        // merge groups point at their anchor cell: re-map to the copies,
-        // cloning an anchor no longer in the rows (its row or column was deleted)
+        // merge groups point at their anchor cell: re-map to the copies
         Map<GroupCell, GroupCell> copiedGroups = new IdentityHashMap<>();
         for (Cell cell : merged) {
-            cell.setGroup(copiedGroups.computeIfAbsent(cell.getGroup(), g -> new GroupCell(g.getCord(), g.getLength(),
-                    copiedAnchors.computeIfAbsent(g.getCell(), a -> (Cell) a.clone()))));
+            cell.setGroup(copiedGroups.computeIfAbsent(cell.getGroup(), g -> {
+                Cell anchor = mergedCellCopies.get(g.getCell());
+                if (anchor == null) {
+                    throw new IllegalStateException("Merge at " + g.getCord() + " has no top-left cell in the sheet");
+                }
+                return new GroupCell(g.getCord(), g.getLength(), anchor);
+            }));
         }
+        copy.merges = Collections.newSetFromMap(new IdentityHashMap<>());
+        copy.merges.addAll(copiedGroups.values());
 
         copy.columns = new ArrayList<>(columns.size());
         for (Column column : columns) {
@@ -192,6 +200,118 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
             copy.images.add(image.copy());
         }
         return copy;
+    }
+
+    void addMerge(GroupCell merge)
+    {
+        merges.add(merge);
+    }
+
+    void removeMerge(GroupCell merge)
+    {
+        merges.remove(merge);
+    }
+
+    /**
+     * Moves and resizes merges for rows or columns inserted (count > 0) or deleted (count < 0)
+     * at index, without visiting cells. Returns the merges whose cells the caller must update,
+     * sorted along the edited line: on insert the merges that grew, on delete the merges that
+     * lost their top-left cell, which are removed as LibreOffice does.
+     */
+    private List<GroupCell> updateMerges(boolean byRows, int index, int count)
+    {
+        if (merges.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<GroupCell> changed = new ArrayList<>();
+        for (Iterator<GroupCell> it = merges.iterator(); it.hasNext();) {
+            GroupCell merge = it.next();
+            Vector cord = merge.getCord();
+            Vector length = merge.getLength();
+            int start = byRows ? cord.getX() : cord.getY();
+            int size = byRows ? length.getX() : length.getY();
+            int newStart = moveIndex(start, index, count, false);
+            int newSize = moveIndex(start + size, index, count, true) - newStart;
+            if (newSize == 0) {
+                it.remove(); // all of it was deleted
+                continue;
+            }
+            if (newStart == start && newSize == size) {
+                continue;
+            }
+            if (newStart != start) {
+                merge.setCord(byRows ? new Vector(newStart, cord.getY()) : new Vector(cord.getX(), newStart));
+            }
+            if (newSize != size) { // most edits only move a merge
+                merge.setLength(byRows ? new Vector(newSize, length.getY()) : new Vector(length.getX(), newSize));
+            }
+            boolean grew = count > 0 && newSize != size;
+            boolean anchorDeleted = count < 0 && index <= start && start < index - count;
+            if (grew) {
+                changed.add(merge);
+            }
+            else if (anchorDeleted) {
+                changed.add(merge);
+                it.remove();
+            }
+            else if (merge.isSingleCell()) {
+                merge.getCell().setGroup(null);
+                it.remove();
+            }
+        }
+        changed.sort(Comparator.comparingInt(merge -> byRows ? merge.getCord().getY() : merge.getCord().getX()));
+        return changed;
+    }
+
+    /** An insert at a merge's start moves it, one at its end does not grow it; a delete clamps. */
+    private static int moveIndex(int boundary, int index, int count, boolean isEnd)
+    {
+        if (count > 0) {
+            boolean moves = isEnd ? index < boundary : index <= boundary;
+            return moves ? boundary + count : boundary;
+        }
+        return boundary <= index ? boundary : boundary - Math.min(-count, boundary - index);
+    }
+
+    /**
+     * Makes the remaining cells of merges that lost their top-left cell plain cells again, in one
+     * walk over their rows. A run of rows or cells never spans two merges, so nothing is split.
+     */
+    private void unmerge(List<GroupCell> removed)
+    {
+        if (removed.isEmpty()) {
+            return;
+        }
+        Set<GroupCell> groups = Collections.newSetFromMap(new IdentityHashMap<>());
+        groups.addAll(removed);
+        int first = Integer.MAX_VALUE;
+        int end = 0;
+        for (GroupCell merge : removed) {
+            first = Math.min(first, merge.getCord().getX());
+            end = Math.max(end, merge.getCord().getX() + merge.getLength().getX());
+        }
+        int r = 0;
+        for (Row row : rows) {
+            if (r >= end) {
+                break;
+            }
+            if (r + row.num_repeated > first) {
+                for (Cell cell : row.cells) {
+                    if (groups.contains(cell.getGroup())) {
+                        cell.setGroup(null);
+                    }
+                }
+            }
+            r += row.num_repeated;
+        }
+    }
+
+    private static Cell cellRun(int howmany, GroupCell group)
+    {
+        Cell cell = new Cell();
+        cell.num_repeated = howmany;
+        cell.setGroup(group);
+        return cell;
     }
 
     private <T extends TableField> void deleteFields(List<T> fields, int index, int howmany)
@@ -326,6 +446,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
 
     /**
      * Delete a number of columns starting in a specific index
+     * <p>A merge shrinks with its deleted columns; a merge whose top-left cell is deleted is removed.
      *
      * @param column The column index to start
      * @param howmany The number of columns to be deleted
@@ -344,11 +465,13 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         if (howmany == 0)
             return;
 
+        List<GroupCell> unmerged = updateMerges(false, column, -howmany);
         deleteFields(columns, column, howmany);
-        for (Row row : rows)
+        for (Row row : rows) {
             deleteFields(row.cells, column, howmany);
-
+        }
         numColumns -= howmany;
+        unmerge(unmerged);
     }
 
     /**
@@ -364,6 +487,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
 
     /**
      * Delete a number of rows starting in a specific index
+     * <p>A merge shrinks with its deleted rows; a merge whose top-left cell is deleted is removed.
      *
      * @param row The row index where start
      * @param howmany How many rows will be deleted
@@ -381,8 +505,10 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         if (howmany == 0)
             return;
 
+        List<GroupCell> unmerged = updateMerges(true, row, -howmany);
         deleteFields(rows, row, howmany);
         numRows -= howmany;
+        unmerge(unmerged);
     }
 
     /**
@@ -1257,6 +1383,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
 
     /**
      * Insert a number of columns after a specific position
+     * <p>A merge moves right with columns inserted before it and grows with columns inserted inside it.
      * @param columnIndex The index where insert
      * @param howmany How many columns to insert
      * @throws IndexOutOfBoundsException if the columnIndex is out of bounds, no changes will be done
@@ -1269,6 +1396,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
 
     /**
      * Insert a number of columns before a specific position
+     * <p>A merge moves right with columns inserted before it and grows with columns inserted inside it.
      * @param columnIndex The index where insert
      * @param howmany How many columns to insert
      * @throws IndexOutOfBoundsException if the columnIndex is out of bounds, no changes will be done
@@ -1290,10 +1418,16 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         insertField(columns, column, columnIndex);
         numColumns += howmany;
 
+        List<GroupCell> grown = updateMerges(false, columnIndex, howmany);
+        int r = 0;
+        int i = 0;
         for (Row row : rows) {
-            Cell cell = new Cell();
-            cell.num_repeated = howmany;
-            insertField(row.cells, cell, columnIndex);
+            while (i < grown.size() && grown.get(i).getCord().getX() + grown.get(i).getLength().getX() <= r) {
+                i++;
+            }
+            boolean inMerge = i < grown.size() && grown.get(i).getCord().getX() <= r;
+            insertField(row.cells, cellRun(howmany, inMerge ? grown.get(i) : null), columnIndex);
+            r += row.num_repeated;
         }
     }
 
@@ -1317,6 +1451,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
 
     /**
      * Insert a row before a specific position
+     * <p>A merge moves down with rows inserted before it and grows with rows inserted inside it.
      * @param rowIndex The index where insert
      * @param howmany How many rows to insert
      * @throws IndexOutOfBoundsException if the index is out bounds, no changes will be done to the sheet
@@ -1335,12 +1470,22 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
 
         Row row = new Row();
         row.num_repeated = howmany;
+        int column = 0;
+        for (GroupCell merge : updateMerges(true, rowIndex, howmany)) {
+            int start = merge.getCord().getY();
+            if (start > column) {
+                row.cells.add(cellRun(start - column, null));
+            }
+            row.cells.add(cellRun(merge.getLength().getY(), merge));
+            column = start + merge.getLength().getY();
+        }
         insertField(rows, row, rowIndex);
         numRows += howmany;
     }
 
     /**
      * Insert a row after a specific position
+     * <p>A merge moves down with rows inserted before it and grows with rows inserted inside it.
      * @param rowIndex The index where insert
      * @param howmany How many rows to insert
      * @throws IndexOutOfBoundsException if the index is out bounds, no changes will be done to sheet
@@ -1676,29 +1821,30 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     /** Merges adjacent identical rows, columns and cells; content is unchanged. */
     void compact()
     {
-        trim(columns);
-        for (Row row : rows)
-            trim(row.cells);
-        trim(rows);
+        compact(columns, Column::contentEquals);
+        for (Row row : rows) {
+            compact(row.cells, Cell::contentEquals);
+        }
+        compact(rows, Row::contentEquals); // rows compare their compacted cells
     }
 
-    private <T extends TableField> void trim(List<T> fields)
+    /** Folds each run of neighbours that are the same into its first item. */
+    private static <T extends TableField> void compact(List<T> fields, BiPredicate<T, T> same)
     {
-        T last_item = null;
+        int kept = 0;
         for (int i = 0; i < fields.size(); i++) {
             T item = fields.get(i);
-            if (last_item != null) {
-                if (item.equals(last_item)) {
-                    last_item.num_repeated += item.num_repeated;
-                    fields.remove(i);
-                    i--;
-                }
-                else
-                    last_item = item;
+            if (kept > 0 && same.test(fields.get(kept - 1), item)) {
+                fields.get(kept - 1).num_repeated += item.num_repeated;
             }
-            else
-                last_item = item;
+            else {
+                if (kept != i) {
+                    fields.set(kept, item);
+                }
+                kept++;
+            }
         }
+        fields.subList(kept, fields.size()).clear();
     }
 
     /**
