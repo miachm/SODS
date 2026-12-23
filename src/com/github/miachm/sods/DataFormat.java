@@ -75,7 +75,8 @@ final class DataFormat {
     private static final class Part {
         final Type type;
         final String text;
-        final String locale; // of a currency symbol, or the calendar of a date part; can be null
+        // of a currency symbol, the calendar of a date part, or "date" for a literal only dates can have; can be null
+        final String locale;
 
         Part(Type type, String text, String locale) {
             this.type = type;
@@ -413,7 +414,11 @@ final class DataFormat {
                 }
             }
             joinLiterals(section);
-            if (section.calendar != null && !section.isDate()) throw invalid(code, "a calendar needs a date");
+            String calendar = null;
+            for (Part part : section.parts) {
+                if (part.type.isDate()) calendar = part.locale;
+            }
+            if (!Objects.equals(section.calendar, calendar)) throw invalid(code, "a calendar goes before a date");
 
             int numbers = section.count(Type.NUMBER);
             int percents = section.count(Type.PERCENT);

@@ -20,7 +20,7 @@ public class DataFormatTest {
                 {"[$\u20AC-es-ES]#,##0.00"}, {"#,##0.00 [$\u20AC]"}, {"[$US-Dollar] 0"}, {"BOOLEAN"},
                 {"YYYY-MM-DD"}, {"DD/MM/YY"}, {"D.M.YYYY"}, {"DDDD, D MMMM YYYY"}, {"[$-de-AT]DDD MMM"},
                 {"[$-th-TH][~buddhist]D MMMM YYYY"}, {"HH:MM [~jewish]DDDD D/M/YY"}, {"[~ROC]YYYY;0"}, {"YYYY [~buddhist]YYYY [~gregorian]YYYY"},
-                {"[$-ja-JP][~gengou]GGGYY\"\u5E74\"M\"\u6708\"D\"\u65E5\""}, {"G YYYY"},
+                {"[$-ja-JP][~gengou]GGGYY\"\u5E74\"M\"\u6708\"D\"\u65E5\""}, {"G YYYY"}, {"[~a-1]YYYY"},
                 {"DD/MM/YYYY HH:MM:SS"}, {"MM/DD HH:MM"}, {"HH:MM"}, {"MM:SS.00"}, {"H:MM AM/PM"}, {"[HH]:MM:SS"}, {"[MM]:SS"},
                 {"0.00;[RED]-0.00"}, {"0;-0;\"zero\""}, {"0;-0;0;@"}, {"0;;"}, {"[>=100]0;[<50]-0.0;0.00"}, {"[<>5]0;0.0"},
                 {"[BLUE]0"}, {"* 0.00"}, {"\"a;b]\"0\\\"\"%\""},
@@ -64,7 +64,7 @@ public class DataFormatTest {
         return new Object[][]{
                 {""}, {"abc"}, {"0 0"}, {"0.0.0"}, {"0."}, {"0. "}, {"0#"}, {"\"open"}, {"[open"}, {"[what]0"}, {"0\\"}, {"# ?/?"},
                 {"0;0;0;0;0"}, {"0;[>5]0"}, {"0;@"}, {"0;0;0;0"}, {"%"}, {"0%%"}, {"MMMMMM"}, {"HH:[MM]"}, {"0 YYYY"},
-                {"[$-407]MMMM"}, {"##0.0E+0"}, {"[~buddhist]0"}, {"[~buddhist]HH:MM"}, {"[~]YYYY"}, {"GGGG"},
+                {"[$-407]MMMM"}, {"##0.0E+0"}, {"[~buddhist]0"}, {"[~buddhist]HH:MM"}, {"[~]YYYY"}, {"[~a b]YYYY"}, {"YYYY [~buddhist]"}, {"GGGG"},
         };
     }
 
@@ -148,6 +148,17 @@ public class DataFormatTest {
         Range loaded = OdsBuilder.roundTrip(sheet).getRange(0, 0);
         assertEquals(loaded.getStyle().getDataStyle(), "D MMMM YYYY");
         assertEquals(loaded.getValue(), LocalDate.of(2026, 12, 23));
+    }
+
+    @Test
+    public void anEraIsADate() throws IOException {
+        Sheet sheet = new Sheet("A", 1, 1);
+        Style style = new Style();
+        style.setDataStyle("G");
+        sheet.getRange(0, 0).setStyle(style);
+
+        String content = OdsBuilder.readEntry(OdsBuilder.save(sheet), "content.xml");
+        assertTrue(content.contains("<number:date-style"), content);
     }
 
     @Test
