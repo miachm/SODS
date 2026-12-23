@@ -346,10 +346,10 @@ public final class Style implements Cloneable {
     public VERTICAL_TEXT_ALIGMENT getVerticalTextAligment() { return vertical_alignment;}
 
     /**
-     * Returns the data style.
-     * This property is not populated when reading a spreadsheet.
+     * Returns the data style: the format code of the values of the cell.
+     * When a spreadsheet is loaded, this is null for the general format and for the formats SODS does not support.
      *
-     * @return {@code null}, {@code @}, or {@code YYYY-MM-DD}
+     * @return The format code, or null if there is none
      * @see #setDataStyle(String)
      */
     public String getDataStyle() {
@@ -358,20 +358,29 @@ public final class Style implements Cloneable {
 
     /**
      * Sets the data style that tells office software how to interpret and format content entered into a cell.
-     * At the moment, only the following data styles are supported:
+     * It is a format code like the ones of LibreOffice and Excel, in English notation. For example:
      *
      * <ul>
-     *     <li>{@code null}, which is the default value and permits interpretation.</li>
+     *     <li>{@code null} or {@code General}, the default value, which permits interpretation.</li>
      *     <li>{@code @}, which forces all content to be interpreted as plain text.</li>
-     *     <li>{@code YYYY-MM-DD}, which formats dates in the ISO style.</li>
+     *     <li>{@code 0.00}, {@code #,##0.##} and {@code 0.00E+00} for numbers.</li>
+     *     <li>{@code 0.00%} for percentages.</li>
+     *     <li>{@code #,##0.00 [$EUR-es-ES]} and {@code $0.00} for currencies.</li>
+     *     <li>{@code YYYY-MM-DD}, {@code D MMMM YYYY} and {@code DD/MM/YY HH:MM} for dates.</li>
+     *     <li>{@code HH:MM:SS}, {@code H:MM AM/PM} and {@code [HH]:MM} for times and durations.</li>
+     *     <li>{@code 0.00;[RED]-0.00}, with a section for each kind of value: positive, negative, zero and text.</li>
      * </ul>
      *
-     * @param dataStyle {@code null}, {@code @}, or {@code YYYY-MM-DD}
+     * Text goes in quotes, as in {@code 0.0" kg"}. Fractions are not supported.
+     *
+     * @param dataStyle The format code, or null for the default one
+     * @throws IllegalArgumentException if the format code is wrong or not supported
      */
     public void setDataStyle(String dataStyle) {
-        if (dataStyle != null && !PLAIN_DATA_STYLE.equals(dataStyle) && !ISO_DATE_DATA_STYLE.equals(dataStyle))
-            throw new IllegalArgumentException("At the moment, the only supported date styles are null, '" +
-                    PLAIN_DATA_STYLE + "', and '" + ISO_DATE_DATA_STYLE + "', but not '" + dataStyle + "'");
+        if (dataStyle != null) {
+            if (DataFormat.isGeneral(dataStyle)) dataStyle = null;
+            else DataFormat.validate(dataStyle);
+        }
         this.dataStyle = dataStyle;
     }
 

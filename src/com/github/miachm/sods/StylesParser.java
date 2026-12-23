@@ -1,17 +1,33 @@
 package com.github.miachm.sods;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
 
 class StylesParser {
+    private static final String[] BORDER_ATTRIBUTES = {
+            "fo:border", "fo:border-top", "fo:border-bottom", "fo:border-left", "fo:border-right"
+    };
     private final OdsOptionParameters options;
     private Map<String, Style> cellStyles = new HashMap<>();
     private Map<String, ColumnStyle> columnStyles = new HashMap<>();
     private Map<String, RowStyle> rowStyles = new HashMap<>();
     private Map<String, TableStyle> tableStyles = new HashMap<>();
+    private final Map<String, Map<String, String>> cellBorders = new HashMap<>(); // border attributes, by cell style
+    private final Map<String, DataFormat.Definition> dataStyles = new HashMap<>();
+
+    /** A cell style as written in the file, without what it inherits. */
+    private static class CellStyleEntry {
+        private String parent;
+        private String dataStyle;
+        private final List<XmlReaderInstance> properties = new ArrayList<>();
+    }
 
     public StylesParser(OdsOptionParameters options) {
         this.options = options;
@@ -30,10 +46,17 @@ class StylesParser {
         int tableCount = 0;
         // Each entry: [ownerStyleName, applyStyleName, conditionString]
         List<String[]> deferredMaps = new ArrayList<>();
+        Map<String, CellStyleEntry> cellEntries = new LinkedHashMap<>();
+        String[] tags = Arrays.copyOf(DataFormat.STYLE_TAGS, DataFormat.STYLE_TAGS.length + 1);
+        tags[tags.length - 1] = "style:style";
         while (reader.hasNext()) {
-            XmlReaderInstance instance = reader.nextElement("style:style");
+            XmlReaderInstance instance = reader.nextElement(tags);
             if (instance == null) break;
             String name = instance.getAttribValue("style:name");
+            if (!instance.getTag().equals("style:style")) {
+                dataStyles.put(name, DataFormat.read(instance));
+                continue;
+            }
             String family = instance.getAttribValue("style:family");
             if (name == null || family == null) {
                 logger().warning("Skipping style with missing name or family.");
@@ -41,8 +64,7 @@ class StylesParser {
             }
             switch (family) {
                 case "table-cell":
-                    Style style = readCellStyleEntry(instance, deferredMaps, name);
-                    cellStyles.put(name, style);
+                    cellEntries.put(name, readCellStyleEntry(instance, deferredMaps, name));
                     cellCount++;
                     break;
                 case "table-column":
@@ -64,6 +86,9 @@ class StylesParser {
                     logger().warning("Skipping unsupported style family: " + family);
                     break;
             }
+        }
+        while (!cellEntries.isEmpty()) {
+            resolveCellStyle(cellEntries.keySet().iterator().next(), cellEntries);
         }
         resolveConditionalFormats(deferredMaps);
         logger().info("Styles loaded: cell=" + cellCount + ", column=" + columnCount
@@ -89,118 +114,192 @@ class StylesParser {
         }
     }
 
-    private Style readCellStyleEntry(XmlReaderInstance reader, List<String[]> deferredMaps, String ownerName) {
-        Style style = new Style();
-        while (reader.hasNext()) {
-            XmlReaderInstance instance = reader.nextElement("style:text-properties",
-                    "style:table-cell-properties",
-                    "style:paragraph-properties",
-                    "style:map");
-            if (instance == null) return style;
-
-            switch (instance.getTag()) {
-                case "style:text-properties":
-                    String bold = instance.getAttribValue("fo:font-weight");
-                    if (bold != null) style.setBold(bold.equals("bold"));
-
-                    String italic = instance.getAttribValue("fo:font-style");
-                    if (italic != null) style.setItalic(italic.equals("italic"));
-
-                    String underline = instance.getAttribValue("style:text-underline-style");
-                    if (underline != null) style.setUnderline(underline.equals("solid"));
-
-                    String lineThrough = instance.getAttribValue("style:text-line-through-style");
-                    if (lineThrough != null) style.setLineThrough(lineThrough.equals("solid"));
-
-                    String fontcolor = instance.getAttribValue("fo:color");
-                    if (fontcolor != null && !fontcolor.equals("transparent")) {
-                        try {
-                            style.setFontColor(new Color(fontcolor));
-                        } catch (IllegalArgumentException e) {
-                            logger().warning(e.getMessage());
-                        }
-                    }
-
-                    String fontsize = instance.getAttribValue("fo:font-size");
-                    if (fontsize != null && fontsize.endsWith("pt")) {
-                        try {
-                            int index = fontsize.lastIndexOf("pt");
-                            int fontSize = (int) Math.round(Double.parseDouble(fontsize.substring(0, index)));
-                            style.setFontSize(fontSize);
-                        } catch (NumberFormatException e) {
-                            logger().warning("Invalid font size: " + fontsize);
-                        }
-                    }
-
-                    String fontFamily = instance.getAttribValue("fo:font-family");
-                    if (fontFamily == null || fontFamily.isEmpty()) {
-                        fontFamily = instance.getAttribValue("style:font-name");
-                    }
-                    if (fontFamily != null && !fontFamily.isEmpty()) {
-                        style.setFontFamily(fontFamily);
-                    }
-                    break;
-
-                case "style:table-cell-properties":
-                    String backgroundColor = instance.getAttribValue("fo:background-color");
-                    if (backgroundColor != null && !backgroundColor.equals("transparent")) {
-                        try {
-                            style.setBackgroundColor(new Color(backgroundColor));
-                        } catch (IllegalArgumentException e) {
-                            logger().warning(e.getMessage());
-                        }
-                    }
-
-                    String verticalAlign = instance.getAttribValue("style:vertical-align");
-                    if (verticalAlign != null) {
-                        Style.VERTICAL_TEXT_ALIGMENT pos = null;
-                        switch (verticalAlign.toLowerCase()) {
-                            case "middle": pos = Style.VERTICAL_TEXT_ALIGMENT.Middle; break;
-                            case "top": pos = Style.VERTICAL_TEXT_ALIGMENT.Top; break;
-                            case "bottom": pos = Style.VERTICAL_TEXT_ALIGMENT.Bottom; break;
-                        }
-                        style.setVerticalTextAligment(pos);
-                    }
-
-                    String wrap = instance.getAttribValue("fo:wrap-option");
-                    if (wrap != null) style.setWrap(wrap.equals("wrap"));
-
-                    Borders borders = readBorders(instance);
-                    if (borders != null) style.setBorders(borders);
-                    break;
-
-                case "style:paragraph-properties":
-                    String align = instance.getAttribValue("fo:text-align");
-                    if (align != null) {
-                        Style.TEXT_ALIGMENT pos = null;
-                        switch (align) {
-                            case "center": pos = Style.TEXT_ALIGMENT.Center; break;
-                            case "end": pos = Style.TEXT_ALIGMENT.Right; break;
-                            case "start": pos = Style.TEXT_ALIGMENT.Left; break;
-                        }
-                        style.setTextAligment(pos);
-                    }
-                    break;
-
-                case "style:map":
-                    String key = instance.getAttribValue("style:apply-style-name");
-                    String condition = instance.getAttribValue("style:condition");
-                    if (key != null && condition != null) {
-                        deferredMaps.add(new String[]{ownerName, key, condition});
-                    }
-                    break;
+    private CellStyleEntry readCellStyleEntry(XmlReaderInstance reader, List<String[]> deferredMaps, String ownerName) {
+        CellStyleEntry entry = new CellStyleEntry();
+        entry.parent = reader.getAttribValue("style:parent-style-name");
+        entry.dataStyle = reader.getAttribValue("style:data-style-name");
+        XmlReaderInstance instance;
+        while ((instance = reader.nextElement("style:text-properties",
+                "style:table-cell-properties",
+                "style:paragraph-properties",
+                "style:map")) != null) {
+            if (!instance.getTag().equals("style:map")) {
+                entry.properties.add(instance);
+                continue;
+            }
+            String key = instance.getAttribValue("style:apply-style-name");
+            String condition = instance.getAttribValue("style:condition");
+            if (key != null && condition != null) {
+                deferredMaps.add(new String[]{ownerName, key, condition});
             }
         }
-        return style;
+        return entry;
+    }
+
+    /** Builds a style on top of its parents, and takes them all out of the entries. The parent may come later in the file. */
+    private void resolveCellStyle(String name, Map<String, CellStyleEntry> entries) {
+        Deque<String> names = new ArrayDeque<>();
+        Deque<CellStyleEntry> chain = new ArrayDeque<>();
+        String parent = name;
+        CellStyleEntry next;
+        while ((next = entries.remove(parent)) != null) { // a style which is its own ancestor stops here too
+            names.push(parent);
+            chain.push(next);
+            parent = next.parent;
+        }
+
+        while (!chain.isEmpty()) {
+            CellStyleEntry entry = chain.pop();
+            Style style = copyWithoutConditions(cellStyles.get(parent));
+            Map<String, String> borders = new HashMap<>();
+            if (cellBorders.containsKey(parent)) borders.putAll(cellBorders.get(parent));
+            for (XmlReaderInstance properties : entry.properties) {
+                applyProperties(style, properties, borders);
+            }
+            style.setBorders(readBorders(borders));
+            if (entry.dataStyle != null) style.setDataStyle(getDataStyle(entry.dataStyle));
+
+            parent = names.pop();
+            cellStyles.put(parent, style);
+            cellBorders.put(parent, borders);
+        }
+    }
+
+    private static Style copyWithoutConditions(Style style) {
+        if (style == null) return new Style();
+        try {
+            Style copy = (Style) style.clone();
+            while (!copy.getConditions().isEmpty()) {
+                copy.removeCondition(copy.getConditions().size() - 1);
+            }
+            return copy;
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError("Style is not cloneable", e);
+        }
+    }
+
+    /** The format code of a data style; null if it is the general one, missing or not supported. */
+    private String getDataStyle(String name) {
+        DataFormat.Definition definition = dataStyles.get(name);
+        if (definition == null) return null;
+        try {
+            return DataFormat.toCode(definition, dataStyles);
+        } catch (IllegalArgumentException e) {
+            logger().warning("Skipping data style '" + name + "': " + e.getMessage());
+            return null;
+        }
+    }
+
+    /** Applies the attributes that are present; the others keep the value of the parent style. */
+    private void applyProperties(Style style, XmlReaderInstance instance, Map<String, String> borders) {
+        switch (instance.getTag()) {
+            case "style:text-properties":
+                String bold = instance.getAttribValue("fo:font-weight");
+                if (bold != null) style.setBold(bold.equals("bold"));
+
+                String italic = instance.getAttribValue("fo:font-style");
+                if (italic != null) style.setItalic(italic.equals("italic"));
+
+                String underline = instance.getAttribValue("style:text-underline-style");
+                if (underline != null) style.setUnderline(underline.equals("solid"));
+
+                String lineThrough = instance.getAttribValue("style:text-line-through-style");
+                if (lineThrough != null) style.setLineThrough(lineThrough.equals("solid"));
+
+                String fontcolor = instance.getAttribValue("fo:color");
+                if ("true".equals(instance.getAttribValue("style:use-window-font-color"))) {
+                    style.setFontColor(null);
+                } else if (fontcolor != null && !fontcolor.equals("transparent")) {
+                    try {
+                        style.setFontColor(new Color(fontcolor));
+                    } catch (IllegalArgumentException e) {
+                        logger().warning(e.getMessage());
+                    }
+                }
+
+                String fontsize = instance.getAttribValue("fo:font-size");
+                if (fontsize != null && fontsize.endsWith("pt")) {
+                    try {
+                        int index = fontsize.lastIndexOf("pt");
+                        int fontSize = (int) Math.round(Double.parseDouble(fontsize.substring(0, index)));
+                        style.setFontSize(fontSize);
+                    } catch (NumberFormatException e) {
+                        logger().warning("Invalid font size: " + fontsize);
+                    }
+                } else if (fontsize != null && fontsize.endsWith("%") && style.getFontSize() != -1) {
+                    try {
+                        double percent = Double.parseDouble(fontsize.substring(0, fontsize.length() - 1));
+                        style.setFontSize((int) Math.round(style.getFontSize() * percent / 100)); // of the parent's
+                    } catch (IllegalArgumentException e) {
+                        logger().warning("Invalid font size: " + fontsize);
+                    }
+                }
+
+                String fontFamily = instance.getAttribValue("fo:font-family");
+                if (fontFamily == null || fontFamily.isEmpty()) {
+                    fontFamily = instance.getAttribValue("style:font-name");
+                }
+                if (fontFamily != null && !fontFamily.isEmpty()) {
+                    style.setFontFamily(fontFamily);
+                }
+                break;
+
+            case "style:table-cell-properties":
+                String backgroundColor = instance.getAttribValue("fo:background-color");
+                if ("transparent".equals(backgroundColor)) {
+                    style.setBackgroundColor(null);
+                } else if (backgroundColor != null) {
+                    try {
+                        style.setBackgroundColor(new Color(backgroundColor));
+                    } catch (IllegalArgumentException e) {
+                        logger().warning(e.getMessage());
+                    }
+                }
+
+                String verticalAlign = instance.getAttribValue("style:vertical-align");
+                if (verticalAlign != null) {
+                    Style.VERTICAL_TEXT_ALIGMENT pos = null;
+                    switch (verticalAlign.toLowerCase()) {
+                        case "middle": pos = Style.VERTICAL_TEXT_ALIGMENT.Middle; break;
+                        case "top": pos = Style.VERTICAL_TEXT_ALIGMENT.Top; break;
+                        case "bottom": pos = Style.VERTICAL_TEXT_ALIGMENT.Bottom; break;
+                    }
+                    style.setVerticalTextAligment(pos);
+                }
+
+                String wrap = instance.getAttribValue("fo:wrap-option");
+                if (wrap != null) style.setWrap(wrap.equals("wrap"));
+
+                if (instance.getAttribValue("fo:border") != null) borders.clear(); // it sets the four sides
+                for (String attribute : BORDER_ATTRIBUTES) {
+                    String border = instance.getAttribValue(attribute);
+                    if (border != null) borders.put(attribute, border);
+                }
+                break;
+
+            case "style:paragraph-properties":
+                String align = instance.getAttribValue("fo:text-align");
+                if (align != null) {
+                    Style.TEXT_ALIGMENT pos = null;
+                    switch (align) {
+                        case "center": pos = Style.TEXT_ALIGMENT.Center; break;
+                        case "end": pos = Style.TEXT_ALIGMENT.Right; break;
+                        case "start": pos = Style.TEXT_ALIGMENT.Left; break;
+                    }
+                    style.setTextAligment(pos);
+                }
+                break;
+
+        }
     }
 
     /** Reads the fo:border attributes; null if there is no visible border. */
-    private static Borders readBorders(XmlReaderInstance instance) {
-        String all = instance.getAttribValue("fo:border");
-        String top = instance.getAttribValue("fo:border-top");
-        String bottom = instance.getAttribValue("fo:border-bottom");
-        String left = instance.getAttribValue("fo:border-left");
-        String right = instance.getAttribValue("fo:border-right");
+    private static Borders readBorders(Map<String, String> attributes) {
+        String all = attributes.get("fo:border");
+        String top = attributes.get("fo:border-top");
+        String bottom = attributes.get("fo:border-bottom");
+        String left = attributes.get("fo:border-left");
+        String right = attributes.get("fo:border-right");
 
         if (isBorderOff(all)) {
             all = null;
