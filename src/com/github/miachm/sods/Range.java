@@ -965,6 +965,26 @@ public class Range {
     }
 
     /**
+     * Determines if every cell of this range is hidden under a merge.
+     * The top-left cell of a merge is not covered. The other cells are, and reading them returns its content.
+     *
+     * @return True if the range has only covered cells
+     */
+    public boolean isCovered()
+    {
+        for (int row = getRow(); row <= getLastRow(); row++) {
+            for (int column = getColumn(); column <= getLastColumn(); column++) {
+                Cell cell = sheet.readCell(row, column);
+                GroupCell group = cell != null ? cell.getGroup() : null;
+                if (group == null || group.getCord().equals(new Vector(row, column))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
      * Iterates over the cells in this range, in row-major order and execute a lambda for each cell.
      * @param consumer The consumer to be called for each cell.
      */
