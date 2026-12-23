@@ -1929,19 +1929,14 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         if (frozenRows != sheet.frozenRows) return false;
         if (frozenColumns != sheet.frozenColumns) return false;
 
-        compact();
-        sheet.compact();
-
-        if (!rows.equals(sheet.rows)) return false;
-        return columns.equals(sheet.columns);
+        return TableField.sameItems(rows, sheet.rows, new Row(), Row::looksEqual)
+                && TableField.sameItems(columns, sheet.columns, new Column(), Column::contentEquals);
     }
 
     @Override
     public int hashCode() {
-        // equals() compares the compacted form
-        compact();
-        int result = rows.hashCode();
-        result = 31 * result + columns.hashCode();
+        int result = TableField.hashItems(rows, Row::looksHash);
+        result = 31 * result + TableField.hashItems(columns, column -> column.column_style.hashCode());
         result = 31 * result + name.hashCode();
         result = 31 * result + numColumns;
         result = 31 * result + numRows;

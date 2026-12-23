@@ -806,4 +806,27 @@ public class SheetTest {
         }
         return result.toByteArray();
     }
+
+    @Test
+    public void clearedCellsEqualCellsNeverWritten() {
+        Sheet empty = new Sheet("A", 4, 3);
+        Sheet cleared = new Sheet("A", 4, 3);
+        cleared.getRange(1, 1).setValue("x");
+        cleared.getRange(1, 1).clear();
+        Sheet split = new Sheet("A", 4, 3);
+        split.getRange(0, 0, 2, 2).merge();
+        split.getRange(0, 0, 2, 2).split();
+        assertEquals(cleared, empty);
+        assertEquals(empty, split);
+        assertEquals(cleared.hashCode(), empty.hashCode());
+        assertEquals(split.hashCode(), empty.hashCode());
+
+        empty.getRange(1, 2).setValue("end");
+        cleared.getRange(1, 2).setValue("end");
+        assertEquals(cleared, empty);
+        assertEquals(cleared.hashCode(), empty.hashCode());
+        cleared.getRange(1, 1).setFontBold(true); // a style is content
+        assertNotEquals(cleared, empty);
+        assertNotEquals(empty, cleared);
+    }
 }
