@@ -74,17 +74,15 @@ public class CellReadTest {
 
     @Test
     public void aCloneDoesNotUseTheReadPositionOfTheOriginal() throws Exception {
-        Sheet sheet = new Sheet("A", 5, 1);
-        sheet.insertRowsBefore(2, 2);
-        sheet.insertRowsBefore(5, 1);
-        sheet.getRange(7, 0).setValue("x");
-        sheet.deleteRows(4, 2);
-        sheet.getRange(3, 0).getValue();
+        Sheet sheet = new Sheet("A", 6, 1);
+        sheet.getRange(3, 0).setValue("a");
+        sheet.deleteRows(1, 2);
+        sheet.appendRows(2);
+        sheet.getRange(4, 0).getValue();
         Sheet copy = (Sheet) sheet.clone();
-        copy.trim();
-        copy.getRange(5, 0).setValue("y");
-        copy.getRange(1, 0).setValue("z");
-        assertNull(copy.getRange(2, 0).getValue());
+        copy.getRange(4, 0).setValue("b");
+        copy.getRange(3, 0).setValue("c");
+        assertEquals(copy.getRange(4, 0).getValue(), "b");
     }
 
     @Test(timeOut = 10000)
