@@ -6,7 +6,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 import static com.github.miachm.sods.OpenDocumentNamespaces.*;
 
@@ -16,6 +18,8 @@ class StyleWriter {
     private final Map<Double, String> columnStyleStringMap = new HashMap<>();
     private final Map<Double, String> rowStyleStringMap = new HashMap<>();
     private final Map<TableStyle, String> tableStyleStringMap = new HashMap<>();
+    private final Map<String, String> dataStyleNames = new HashMap<>();
+    private final Set<String> writtenDataStyles = new HashSet<>(); // in the current file
 
     StyleWriter(SpreadSheet spread) {
         this.spread = spread;
@@ -31,8 +35,10 @@ class StyleWriter {
         xmlWriter.writeNamespace("office", OFFICE);
         xmlWriter.writeNamespace("style", STYLE);
         xmlWriter.writeNamespace("fo", FONT);
+        xmlWriter.writeNamespace("number", DATATYPE);
         xmlWriter.writeAttribute(OFFICE, "version", "1.2");
         xmlWriter.writeStartElement(OFFICE, "styles");
+        writtenDataStyles.clear(); // styles.xml cannot use the data styles of content.xml
         // Write conditional formatting target styles as common styles.
         // A target style can be shared by multiple owners' conditions,
         // keep track of what styles have been written to avoid duplicates.
@@ -82,8 +88,6 @@ class StyleWriter {
 
     void writeStyles(XMLStreamWriter out) throws XMLStreamException {
         out.writeStartElement(OFFICE, "automatic-styles");
-
-        writeDataFormatStyles(out);
 
         for (Sheet sheet : spread.getSheets()) {
             for (Row row : sheet.getRowsInternal()) {
@@ -143,30 +147,20 @@ class StyleWriter {
         return stylesUsed.get(style);
     }
 
-    private void writeDataFormatStyles(XMLStreamWriter out) throws XMLStreamException {
-        out.writeStartElement("number:text-style");
-        out.writeAttribute(STYLE, "name", "textstyle");
-        out.writeEmptyElement("number:text-content");
-        out.writeEndElement();
-
-        out.writeStartElement("number:date-style");
-        out.writeAttribute(STYLE, "name", "datestyle");
-        out.writeStartElement("number:year");
-        out.writeAttribute("number:style", "long");
-        out.writeEndElement();
-        out.writeStartElement("number:text");
-        out.writeCharacters("-");
-        out.writeEndElement();
-        out.writeStartElement("number:month");
-        out.writeAttribute("number:style", "long");
-        out.writeEndElement();
-        out.writeStartElement("number:text");
-        out.writeCharacters("-");
-        out.writeEndElement();
-        out.writeStartElement("number:day");
-        out.writeAttribute("number:style", "long");
-        out.writeEndElement();
-        out.writeEndElement();
+    /** Writes the data style of a format code, unless the file already has it, and returns its name. */
+    private String writeDataStyle(XMLStreamWriter out, String code) throws XMLStreamException {
+        if (code == null) return null;
+        String name = dataStyleNames.get(code);
+        if (name == null) {
+            if (Style.PLAIN_DATA_STYLE.equals(code)) name = "textstyle";
+            else if (Style.ISO_DATE_DATA_STYLE.equals(code)) name = "datestyle";
+            else name = "N" + dataStyleNames.size();
+            dataStyleNames.put(code, name);
+        }
+        if (writtenDataStyles.add(code)) {
+            DataFormat.write(out, name, code);
+        }
+        return name;
     }
 
     private void writeCellStyle(XMLStreamWriter out, Style style) throws XMLStreamException {
@@ -183,15 +177,13 @@ class StyleWriter {
         for (ConditionalFormat conditionalFormat : style.getConditions()) {
             writeCellStyle(out, conditionalFormat.getStyleApplied());
         }
+        String dataStyleName = writeDataStyle(out, style.getDataStyle());
         out.writeStartElement(STYLE, "style");
         out.writeAttribute(STYLE, "family", "table-cell");
         out.writeAttribute(STYLE, "name", key);
 
-        String dataStyle = style.getDataStyle();
-        if (Style.PLAIN_DATA_STYLE.equals(dataStyle))
-            out.writeAttribute(STYLE, "data-style-name", "textstyle");
-        else if (Style.ISO_DATE_DATA_STYLE.equals(dataStyle))
-            out.writeAttribute(STYLE, "data-style-name", "datestyle");
+        if (dataStyleName != null)
+            out.writeAttribute(STYLE, "data-style-name", dataStyleName);
 
         if (style.hasTableCellProperties()) {
             out.writeStartElement(STYLE, "table-cell-properties");

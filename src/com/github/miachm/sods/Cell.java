@@ -94,6 +94,9 @@ class Cell extends TableField {
     }
     void setValue(Object value)
     {
+        if (this.value != null && !this.value.equals(value) && !linkedValues.isEmpty()) {
+            linkedValues = new ArrayList<>(); // they were part of the old value
+        }
         this.value = value;
         if (value instanceof LocalDate) {
             if (style.getDataStyle() == null) {
