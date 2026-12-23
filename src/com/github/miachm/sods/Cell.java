@@ -104,7 +104,8 @@ class Cell extends TableField {
                 getStyle().setDataStyle(Style.ISO_DATE_DATA_STYLE);
             }
         } else if (Style.ISO_DATE_DATA_STYLE.equals(style.getDataStyle())
-                || (isText && !(value == null || value instanceof String || value instanceof Number))) {
+                || (isText && !(value == null || value instanceof Number
+                || OfficeValueType.ofJavaType(value.getClass()) == OfficeValueType.STRING))) {
             getStyle().setDataStyle(null);
         }
     }

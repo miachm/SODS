@@ -4,6 +4,7 @@ import org.testng.annotations.Test;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import static org.testng.AssertJUnit.*;
 
 public class CellDateStyleTest {
@@ -48,14 +49,14 @@ public class CellDateStyleTest {
 
     @Test
     public void onlyTextAndNumbersKeepTheTextFormat() throws IOException {
-        Sheet sheet = new Sheet("A", 1, 6);
+        Sheet sheet = new Sheet("A", 1, 7);
         Style text = new Style();
         text.setDataStyle(Style.PLAIN_DATA_STYLE);
         sheet.getDataRange().setStyle(text);
         for (Sheet s : new Sheet[]{sheet, OdsBuilder.roundTrip(sheet)}) {
             s.getDataRange().setValues("007", 1.5, LocalDate.of(2026, 10, 5),
-                    LocalDateTime.of(2026, 10, 5, 12, 0), true, new OfficePercentage(0.5));
-            String[] formats = {"@", "@", "YYYY-MM-DD", null, null, null};
+                    LocalDateTime.of(2026, 10, 5, 12, 0), true, new OfficePercentage(0.5), LocalTime.NOON);
+            String[] formats = {"@", "@", "YYYY-MM-DD", null, null, null, "@"};
             for (int i = 0; i < formats.length; i++) {
                 assertEquals(formats[i], s.getRange(0, i).getStyle().getDataStyle());
             }
