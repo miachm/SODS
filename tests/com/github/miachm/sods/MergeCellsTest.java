@@ -282,6 +282,38 @@ public class MergeCellsTest {
         assertEquals("10,0 3x2", merges(sheet));
     }
 
+    @Test
+    public void loadingAddsTheRowsAndColumnsOfAMerge() throws Exception {
+        Sheet sheet = loadMergeInB2(3, 2);
+        assertEquals(4, sheet.getMaxRows());
+        assertEquals(3, sheet.getMaxColumns());
+        assertEquals("1,1 3x2", merges(sheet));
+        assertEquals("x", sheet.getRange(3, 2).getValue());
+        assertEquals("1,1 3x2", merges(saveAndLoad(sheet)));
+
+        // up to the sheet limits
+        assertEquals("1,1 1048575x1", merges(loadMergeInB2(1048575, 1)));
+        assertEquals("1,1 1x16383", merges(loadMergeInB2(1, 16383)));
+    }
+
+    @Test
+    public void loadingIgnoresAMergeThatGoesTooFar() throws Exception {
+        for (int[] size : new int[][]{{1048576, 1}, {1, 16384}, {1048575, 2}, {Integer.MAX_VALUE, Integer.MAX_VALUE}}) {
+            Sheet sheet = loadMergeInB2(size[0], size[1]);
+            assertEquals("", merges(sheet));
+            assertEquals(2, sheet.getMaxRows());
+            assertEquals(2, sheet.getMaxColumns());
+            assertEquals("x", sheet.getRange(1, 1).getValue());
+        }
+    }
+
+    private static Sheet loadMergeInB2(int rows, int columns) throws Exception {
+        return OdsBuilder.load("", "", "<table:table-row><table:table-cell/></table:table-row>"
+                + "<table:table-row><table:table-cell/><table:table-cell office:value-type=\"string\""
+                + " table:number-rows-spanned=\"" + rows + "\" table:number-columns-spanned=\"" + columns + "\">"
+                + "<text:p>x</text:p></table:table-cell></table:table-row>");
+    }
+
     private static Sheet saveAndLoad(Sheet sheet) throws Exception {
         SpreadSheet spread = new SpreadSheet();
         spread.appendSheet(sheet);
