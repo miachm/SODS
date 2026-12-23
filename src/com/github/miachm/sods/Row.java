@@ -24,11 +24,16 @@ class Row extends TableField {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         Row row = (Row) o;
+        return num_repeated == row.num_repeated && contentEquals(row);
+    }
+
+    /** Equal apart from how many times the row is repeated. */
+    boolean contentEquals(Row row) {
         return row_style.equals(row.row_style) && cells.equals(row.cells);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(row_style, cells);
+        return Objects.hash(row_style, cells, num_repeated);
     }
 }

@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.zip.ZipEntry;
@@ -108,7 +109,24 @@ public class OfficeAnnotationsTest {
         }
     }
 
-    private static String readContentXml(byte[] ods) throws IOException {
+    @Test
+    public void spacesAndTabsInAnnotationAreWrittenAsElements() throws Exception {
+        Sheet sheet = new Sheet("A", 1, 1);
+        Range cell = sheet.getRange(0, 0);
+        cell.addLinkedValue(new LinkedValue("link", URI.create("http://example.com/")));
+        cell.setAnnotation(new OfficeAnnotation("a  b\tc", null));
+        SpreadSheet spreadSheet = new SpreadSheet();
+        spreadSheet.appendSheet(sheet);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        spreadSheet.save(output);
+
+        String content = readContentXml(output.toByteArray());
+        String annotation = content.substring(content.indexOf("<office:annotation"), content.indexOf("</office:annotation>"));
+        assertTrue(annotation, annotation.matches("(?s).*a <text:s(/>|></text:s>)b<text:tab(/>|></text:tab>)c.*"));
+        assertTrue(content, content.contains("office:value-type=\"string\"") && !content.contains("string-value"));
+    }
+
+    static String readContentXml(byte[] ods) throws IOException {
         ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(ods));
         try {
             ZipEntry entry;
