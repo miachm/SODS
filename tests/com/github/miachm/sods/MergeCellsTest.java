@@ -115,6 +115,36 @@ public class MergeCellsTest {
     }
 
     @Test
+    public void onlyTheCellsUnderAMergeAreCovered() throws Exception {
+        Sheet sheet = new Sheet("A", 3, 4);
+        sheet.getRange(0, 1, 2, 2).merge(); // B1:C2
+        assertEquals(coveredCells(sheet), "C1 B2 C2");
+        assertEquals(coveredCells(OdsBuilder.roundTrip(sheet)), "C1 B2 C2");
+        assertTrue(sheet.getRange(1, 1, 1, 2).isCovered()); // B2:C2
+        assertFalse(sheet.getRange(0, 1, 2, 2).isCovered()); // with the top-left cell
+        assertFalse(sheet.getRange(1, 2, 2, 1).isCovered()); // C3 is not merged
+        assertFalse(sheet.getRange(1, 2, 1, 2).isCovered()); // D2 is not merged
+        assertFalse(sheet.getRange(1, 1, 0, 0).isCovered()); // no cells
+
+        sheet.insertRowBefore(0);
+        assertEquals(coveredCells(sheet), "C2 B3 C3");
+        sheet.getDataRange().split();
+        assertEquals(coveredCells(sheet), "");
+    }
+
+    private static String coveredCells(Sheet sheet) {
+        StringBuilder result = new StringBuilder();
+        for (int row = 0; row < sheet.getMaxRows(); row++) {
+            for (int column = 0; column < sheet.getMaxColumns(); column++) {
+                if (sheet.getRange(row, column).isCovered()) {
+                    result.append((char) ('A' + column)).append(row + 1).append(' ');
+                }
+            }
+        }
+        return result.toString().trim();
+    }
+
+    @Test
     public void mergeEmptiesTheCoveredCells() {
         Sheet sheet = new Sheet("A", 3, 2);
         sheet.getRange(1, 0).setValue("x");
