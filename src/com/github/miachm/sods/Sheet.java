@@ -21,7 +21,8 @@ import java.util.function.Supplier;
 public class Sheet implements Cloneable,Comparable<Sheet> {
 
     List<Column> columns = new ArrayList<>();
-    List<Row> rows = new ArrayList<>();
+    RowList rows = new RowList();
+    private RowPosition lastRead; // where the last readCell found its row
     private CellStore cellStore;
     private String name;
     private int numColumns = 0;
@@ -106,6 +107,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     void repeatLastRow(int times) {
         rows.get(rows.size() - 1).num_repeated += times;
         numRows += times;
+        lastRead = null;
     }
 
     /**
@@ -161,7 +163,8 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
 
         Map<Cell, Cell> mergedCellCopies = new IdentityHashMap<>(); // original -> copy
         List<Cell> merged = new ArrayList<>();
-        copy.rows = new ArrayList<>(rows.size());
+        copy.rows = new RowList();
+        copy.lastRead = null;
         for (Row row : rows) {
             Row rowCopy = (Row) row.clone();
             for (int i = 0; i < row.cells.size(); i++) {
@@ -593,17 +596,65 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         return -1;
     }
 
+    /**
+     * Get the first column of a row with a value, formula, annotation or link. Cells that only have
+     * a style are skipped. Every column of a merged cell with content counts.
+     *
+     * @param row The 0-based row index
+     * @return The 0-based column index, or -1 if the row has no content
+     * @throws IndexOutOfBoundsException if the row is not in the sheet
+     */
+    public int getFirstColumnWithContent(int row) {
+        int column = 0;
+        for (Cell run : storedCells(row)) {
+            if (hasContent(run)) {
+                return column;
+            }
+            column += run.num_repeated;
+        }
+        return -1;
+    }
+
+    /**
+     * Get the last column of a row with a value, formula, annotation or link.
+     *
+     * @param row The 0-based row index
+     * @return The 0-based column index, or -1 if the row has no content
+     * @throws IndexOutOfBoundsException if the row is not in the sheet
+     * @see #getFirstColumnWithContent(int)
+     */
+    public int getLastColumnWithContent(int row) {
+        int last = -1;
+        int end = 0;
+        for (Cell run : storedCells(row)) {
+            end += run.num_repeated;
+            if (hasContent(run)) {
+                last = end - 1;
+            }
+        }
+        return last;
+    }
+
+    private List<Cell> storedCells(int row) {
+        checkRowRange(row);
+        return readRow(row).cells;
+    }
+
     private static boolean hasContent(Row row) {
         for (Cell cell : row.cells) {
-            if (cell.getGroup() != null) {
-                cell = cell.getGroup().getCell(); // content of a merged cell is in its top-left cell
-            }
-            if (cell.getValue() != null || cell.getFormula() != null || cell.getAnnotation() != null
-                    || cell.hasLinkedValues()) {
+            if (hasContent(cell)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean hasContent(Cell cell) {
+        if (cell.getGroup() != null) {
+            cell = cell.getGroup().getCell(); // content of a merged cell is in its top-left cell
+        }
+        return cell.getValue() != null || cell.getFormula() != null || cell.getAnnotation() != null
+                || cell.hasLinkedValues();
     }
 
     /**
@@ -892,10 +943,14 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         return getFieldForEditing(item.cells, Cell::new, column);
     }
 
+    private Row readRow(int row) {
+        // the stored row runs add up to numRows, so the last row is in the last run
+        return row == numRows - 1 ? rows.get(rows.size() - 1) : findRow(row);
+    }
+
     /** The cell stored at (row, column), or null if none is stored. Unlike getCell, it does not split the stored runs. */
     Cell readCell(int row, int column) {
-        // the stored row runs add up to numRows, so the last row is in the last run
-        Row item = row == numRows - 1 ? rows.get(rows.size() - 1) : find(rows, row);
+        Row item = readRow(row);
         if (item == null) {
             return null;
         }
@@ -904,6 +959,53 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
             return cell.getGroup().getCell();
         }
         return cell;
+    }
+
+    /** Finds the row run holding row, starting from the last one found while the rows are unchanged. */
+    private Row findRow(int row) {
+        RowPosition position = lastRead;
+        int index = 0;
+        int start = 0;
+        boolean valid = position != null && position.version == rows.version() && position.numRows == numRows;
+        if (valid && position.start <= row) {
+            index = position.index;
+            start = position.start;
+        }
+        for (; index < rows.size(); index++) {
+            Row item = rows.get(index);
+            if (row < start + item.num_repeated) {
+                if (!valid || position.index != index) {
+                    lastRead = new RowPosition(rows.version(), index, start, numRows);
+                }
+                return item;
+            }
+            start += item.num_repeated;
+        }
+        return null;
+    }
+
+    /**
+     * Without adding or removing a run, row runs change only by deletes, which lower numRows,
+     * or by repeatLastRow, which forgets lastRead. So a position holds while the version and numRows stay the same.
+     */
+    static final class RowList extends ArrayList<Row> {
+        int version() {
+            return modCount;
+        }
+    }
+
+    private static final class RowPosition {
+        private final int version;
+        private final int index;
+        private final int start;
+        private final int numRows;
+
+        private RowPosition(int version, int index, int start, int numRows) {
+            this.version = version;
+            this.index = index;
+            this.start = start;
+            this.numRows = numRows;
+        }
     }
 
     private static <T extends TableField> T find(List<T> fields, int index) {
@@ -978,10 +1080,10 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     }
 
     /**
-     * Applies a mutation once per <em>physical</em> {@link Cell} RLE block that intersects the
-     * range (not once per logical row/column), when the range fully covers that block. Partial
-     * overlaps delegate to {@link #iterateCellsForWriting} in a second pass so the row list is
-     * not mutated while iterating it.
+     * Applies a mutation once per <em>physical</em> {@link Cell} RLE block in the range
+     * (not once per logical row/column). Blocks are split only where the range starts or ends,
+     * so repeated rows and columns inside the range stay repeated. The consumer gets the position of
+     * the first cell of the block, and can get the top-left cell of a merge several times.
      */
     void iterateCellsForUniformWriting(int rowStart, int numRows, int colStart, int numCols, RangeIterator consumer) {
         if (numRows <= 0 || numCols <= 0) {
@@ -990,12 +1092,39 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         if (handleUniformWriteFastPaths(rowStart, numRows, colStart, numCols, consumer)) {
             return;
         }
-        final int rowEnd = rowStart + numRows;
-        final int colEnd = colStart + numCols;
-        List<int[]> partialRects = new ArrayList<>();
+        int relRow = -rowStart; // negative before the range
+        for (int i = 0; relRow < numRows; i++) {
+            Row row = blockAt(rows, Row::new, i, relRow < 0 ? -relRow : numRows - relRow);
+            if (relRow >= 0) {
+                iterateRowCellsForUniformWriting(row, relRow, colStart, numCols, consumer);
+            }
+            relRow += row.num_repeated;
+        }
+    }
 
-        collectUniformWriteRects(rowStart, rowEnd, colStart, colEnd, consumer, partialRects);
-        applyUniformWriteRects(rowStart, colStart, consumer, partialRects);
+    private void iterateRowCellsForUniformWriting(Row row, int relRow, int colStart, int numCols, RangeIterator consumer) {
+        int relColumn = -colStart; // negative before the range
+        for (int i = 0; relColumn < numCols; i++) {
+            Cell cell = blockAt(row.cells, Cell::new, i, relColumn < 0 ? -relColumn : numCols - relColumn);
+            if (relColumn >= 0) {
+                consumer.call(cell.getGroup() != null ? cell.getGroup().getCell() : cell, relRow, relColumn);
+            }
+            relColumn += cell.num_repeated;
+        }
+    }
+
+    /** The block at index, split if it is longer than maxLength, or a new one of that length after the last block. */
+    private <T extends TableField> T blockAt(List<T> fields, Supplier<T> fieldSupplier, int index, int maxLength) {
+        if (index == fields.size()) {
+            T field = fieldSupplier.get();
+            field.num_repeated = maxLength;
+            fields.add(field);
+            return field;
+        }
+        if (fields.get(index).num_repeated > maxLength) {
+            splitField(fields, index, maxLength);
+        }
+        return fields.get(index);
     }
 
     /**
@@ -1043,7 +1172,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
             consumer.call(cell.getGroup() != null ? cell.getGroup().getCell() : cell, 0, 0);
             return true;
         }
-        if (numRows == 1 && rowStart == this.numRows - 1) {
+        if (numRows == 1 && rowStart == this.numRows - 1) { // loading writes the last row, which must not search from the top
             int lastIdx = rows.size() - 1;
             Row lastRow = rows.get(lastIdx);
             if (lastRow.num_repeated > 1) {
@@ -1051,98 +1180,10 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
                 lastIdx++;
                 lastRow = rows.get(lastIdx);
             }
-            iterateRowCellsForWriting(lastRow, 0, colStart, numCols, consumer);
+            iterateRowCellsForUniformWriting(lastRow, 0, colStart, numCols, consumer);
             return true;
         }
         return false;
-    }
-
-    private void collectUniformWriteRects(int rowStart, int rowEnd, int colStart, int colEnd,
-                                          RangeIterator consumer, List<int[]> partialRects) {
-        int logicalRow = 0;
-        int rIdx = 0;
-        while (rIdx < rows.size() && logicalRow < rowEnd) {
-            Row row = rows.get(rIdx);
-            int rowWidth = row.num_repeated;
-            if (rowWidth <= 0) {
-                rows.remove(rIdx);
-                continue;
-            }
-            int rowBlockEnd = logicalRow + rowWidth;
-            processUniformRowBlock(row, logicalRow, rowBlockEnd, rowStart, rowEnd, colStart, colEnd, consumer, partialRects);
-            logicalRow = rowBlockEnd;
-            rIdx++;
-        }
-    }
-
-    private void processUniformRowBlock(Row row, int logicalRow, int rowBlockEnd, int rowStart, int rowEnd,
-                                        int colStart, int colEnd, RangeIterator consumer, List<int[]> partialRects) {
-        if (rowBlockEnd <= rowStart) {
-            return;
-        }
-        int rStart = Math.max(logicalRow, rowStart);
-        int rEnd = Math.min(rowBlockEnd, rowEnd);
-        if (rStart >= rEnd) {
-            return;
-        }
-        int logicalCol = processUniformCellsInRow(row, logicalRow, rowBlockEnd, rStart, rEnd, colStart, colEnd, rowStart, consumer, partialRects);
-        if (logicalCol < colEnd) {
-            int cStart = Math.max(logicalCol, colStart);
-            if (cStart < colEnd) {
-                partialRects.add(new int[] { rStart, rEnd, cStart, colEnd });
-            }
-        }
-    }
-
-    private int processUniformCellsInRow(Row row, int logicalRow, int rowBlockEnd, int rStart, int rEnd, int colStart,
-                                         int colEnd, int rowStart, RangeIterator consumer, List<int[]> partialRects) {
-        int logicalCol = 0;
-        for (int cIdx = 0; cIdx < row.cells.size(); cIdx++) {
-            Cell cell = row.cells.get(cIdx);
-            int colWidth = cell.num_repeated;
-            if (colWidth <= 0) {
-                row.cells.remove(cIdx--);
-                continue;
-            }
-            int colBlockEnd = logicalCol + colWidth;
-            if (logicalCol >= colEnd) {
-                break;
-            }
-            addUniformCellOrRect(cell, logicalRow, rowBlockEnd, logicalCol, colBlockEnd, rStart, rEnd, colStart, colEnd, rowStart, consumer, partialRects);
-            logicalCol = colBlockEnd;
-        }
-        return logicalCol;
-    }
-
-    private void addUniformCellOrRect(Cell cell, int logicalRow, int rowBlockEnd, int logicalCol, int colBlockEnd, int rStart,
-                                      int rEnd, int colStart, int colEnd, int rowStart, RangeIterator consumer, List<int[]> partialRects) {
-        if (colBlockEnd <= colStart) {
-            return;
-        }
-        int cStart = Math.max(logicalCol, colStart);
-        int cEnd = Math.min(colBlockEnd, colEnd);
-        if (cStart >= cEnd) {
-            return;
-        }
-        Cell actualCell = cell.getGroup() != null ? cell.getGroup().getCell() : cell;
-        boolean fullRowRun = rStart == logicalRow && rEnd == rowBlockEnd;
-        boolean fullColRun = cStart == logicalCol && cEnd == colBlockEnd;
-        if (fullRowRun && fullColRun) {
-            consumer.call(actualCell, rStart - rowStart, cStart - colStart);
-        } else {
-            partialRects.add(new int[] { rStart, rEnd, cStart, cEnd });
-        }
-    }
-
-    private void applyUniformWriteRects(int rowStart, int colStart, RangeIterator consumer, List<int[]> partialRects) {
-        for (int[] rect : partialRects) {
-            int r0 = rect[0];
-            int r1 = rect[1];
-            int c0 = rect[2];
-            int c1 = rect[3];
-            iterateCellsForWriting(r0, r1 - r0, c0, c1 - c0,
-                    (cell, rr, cc) -> consumer.call(cell, rr + (r0 - rowStart), cc + (c0 - colStart)));
-        }
     }
 
     private RowCursor alignRowCursor(int rowStart) {
@@ -1789,9 +1830,10 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     }
 
     /**
-     * @deprecated Use getMaxRow() instead
-     * Return the last row of the sheet which contains useful data
-     * @return The index of the last row
+     * Return the number of rows in this sheet, like getMaxRows().
+     *
+     * @deprecated Use {@link #getMaxRows()}, or {@link #getLastRowWithContent()} for the last row with data
+     * @return The number of rows
      */
     public int getLastRow()
     {
@@ -1799,9 +1841,10 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     }
 
     /**
-     * @deprecated Use getMaxColumn() instead
-     * Return the last column of the sheet which contains useful data
-     * @return The index of the last column
+     * Return the number of columns in this sheet, like getMaxColumns().
+     *
+     * @deprecated Use {@link #getMaxColumns()}, or {@link #getLastColumnWithContent(int)} for the last column with data
+     * @return The number of columns
      */
     public int getLastColumn()
     {
@@ -1929,19 +1972,14 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         if (frozenRows != sheet.frozenRows) return false;
         if (frozenColumns != sheet.frozenColumns) return false;
 
-        compact();
-        sheet.compact();
-
-        if (!rows.equals(sheet.rows)) return false;
-        return columns.equals(sheet.columns);
+        return TableField.sameItems(rows, sheet.rows, new Row(), Row::looksEqual)
+                && TableField.sameItems(columns, sheet.columns, new Column(), Column::contentEquals);
     }
 
     @Override
     public int hashCode() {
-        // equals() compares the compacted form
-        compact();
-        int result = rows.hashCode();
-        result = 31 * result + columns.hashCode();
+        int result = TableField.hashItems(rows, Row::looksHash);
+        result = 31 * result + TableField.hashItems(columns, column -> column.column_style.hashCode());
         result = 31 * result + name.hashCode();
         result = 31 * result + numColumns;
         result = 31 * result + numRows;

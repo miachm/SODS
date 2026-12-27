@@ -333,14 +333,15 @@ class SheetWriter {
             if (links != null && !links.isEmpty()) {
                 out.writeAttribute(OFFICE, "value-type", "string"); // the value is the link text
 
-                for (LinkedValue link : links) {
-                    out.writeStartElement(TEXT, "p");
-                    out.writeStartElement(TEXT, "a");
-                    out.writeAttribute(XLINK, "href", link.getHref());
-                    out.writeAttribute(XLINK, "type", "simple");
-                    out.writeCharacters(link.getText());
-                    out.writeEndElement();
-                    out.writeEndElement();
+                int[] positions = findLinks(cell.getValue(), links);
+                if (positions != null) {
+                    writeTextWithLinks(out, (String) cell.getValue(), links, positions);
+                } else {
+                    for (LinkedValue link : links) {
+                        out.writeStartElement(TEXT, "p");
+                        writeLink(out, link);
+                        out.writeEndElement();
+                    }
                 }
             }
         }
@@ -362,6 +363,42 @@ class SheetWriter {
             }
             out.writeEndElement();
         }
+    }
+
+    /** Where the text of each link is in the value, in order; null if the value does not contain them all. */
+    private static int[] findLinks(Object value, List<LinkedValue> links) {
+        if (!(value instanceof String)) return null;
+        int[] positions = new int[links.size()];
+        int end = 0;
+        for (int i = 0; i < positions.length; i++) {
+            String text = links.get(i).getText();
+            positions[i] = text == null ? -1 : ((String) value).indexOf(text, end);
+            if (positions[i] < 0) return null;
+            end = positions[i] + text.length();
+        }
+        return positions;
+    }
+
+    private static void writeTextWithLinks(XMLStreamWriter out, String text, List<LinkedValue> links, int[] positions)
+            throws XMLStreamException {
+        out.writeStartElement(TEXT, "p");
+        int written = 0;
+        for (int i = 0; i < positions.length; i++) {
+            LinkedValue link = links.get(i);
+            writeText(out, XmlText.clean(text.substring(written, positions[i])));
+            writeLink(out, link);
+            written = positions[i] + link.getText().length();
+        }
+        writeText(out, XmlText.clean(text.substring(written)));
+        out.writeEndElement();
+    }
+
+    private static void writeLink(XMLStreamWriter out, LinkedValue link) throws XMLStreamException {
+        out.writeStartElement(TEXT, "a");
+        out.writeAttribute(XLINK, "href", link.getHref());
+        out.writeAttribute(XLINK, "type", "simple");
+        writeText(out, XmlText.clean(link.getText()));
+        out.writeEndElement();
     }
 
     private void writeRowHeight(XMLStreamWriter out, Row row) throws XMLStreamException {

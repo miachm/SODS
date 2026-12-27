@@ -189,6 +189,11 @@ class OdsReader {
             options.getLogger().finer("Loading styles from: " + entryName);
             XmlReaderInstance stylesInstance = instance.nextElement("office:automatic-styles", "office:styles");
             stylesParser.parseStyles(stylesInstance);
+            // LibreOffice may leave here a data style of the cells, if the page header uses it too
+            while (entryName.equals("styles.xml") && stylesInstance != null) {
+                stylesInstance = instance.nextElement("office:automatic-styles", "office:styles");
+                if (stylesInstance != null) stylesParser.parseStyles(stylesInstance);
+            }
             options.getLogger().fine("Styles loaded");
         } else {
             options.getLogger().warning("Skipping styles (load styles disabled): " + entryName);

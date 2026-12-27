@@ -7,6 +7,8 @@ import java.util.*;
 class SheetParser {
     private static final int BUGGED_COUNT = 10 * 1000;
     private static final int MAX_COLUMNS = 16384; // Excel's and LibreOffice's column limit
+    private static final int MAX_ROWS = 1048576; // and their row limit
+    private static final int MAX_ADDED_MERGE_CELLS = MAX_ROWS; // enough for one full column
     // start of the last run longer than BUGGED_COUNT; -1 if none
     private int lastLongRunStart;
     private int lastContentRow;
@@ -18,7 +20,7 @@ class SheetParser {
     private final ImageObjectRegistry imageObjectRegistry;
     private final NavigableMap<Integer, Style> columnDefaultStyles = new TreeMap<>();
     private final Map<Integer, Style> rowDefaultStyles = new HashMap<>();
-    private final Set<Pair<Vector, Vector>> groupCells = new HashSet<>();
+    private final Set<Pair<Vector, Vector>> groupCells = new LinkedHashSet<>();
 
     public SheetParser(Sheet sheet, StylesParser stylesParser, SpreadSheet spread, OdsOptionParameters options,
                        ChartObjectRegistry chartObjectRegistry, ImageObjectRegistry imageObjectRegistry) {
@@ -109,11 +111,41 @@ class SheetParser {
             }
         }
 
-        for (Pair<Vector, Vector> pair : groupCells) {
-            Vector cord = pair.first;
-            Vector length = pair.second;
-            Range range = sheet.getRange(cord.getX(), cord.getY(), length.getX(), length.getY());
-            range.merge();
+        mergeCells();
+    }
+
+    /**
+     * Merges the cells. If a merge goes past the last row or column, the sheet grows, as in LibreOffice.
+     * Such a merge is ignored if it goes past the sheet limits, or if these merges cover too many cells.
+     */
+    private void mergeCells() {
+        int rows = sheet.getMaxRows();
+        int columns = sheet.getMaxColumns();
+        long cells = 0; // merging needs memory for every cell
+        List<Pair<Vector, Vector>> merges = new ArrayList<>();
+        for (Pair<Vector, Vector> merge : groupCells) {
+            Vector length = merge.second;
+            long endRow = (long) merge.first.getX() + length.getX();
+            long endColumn = (long) merge.first.getY() + length.getY();
+            if (endRow > sheet.getMaxRows() || endColumn > sheet.getMaxColumns()) {
+                long total = cells + (long) length.getX() * length.getY();
+                if (endRow > MAX_ROWS || endColumn > MAX_COLUMNS || total > MAX_ADDED_MERGE_CELLS) {
+                    logger().warning("Ignoring a merge that goes too far past the last row or column");
+                    continue;
+                }
+                cells = total;
+                rows = Math.max(rows, (int) endRow);
+                columns = Math.max(columns, (int) endColumn);
+            }
+            merges.add(merge);
+        }
+        sheet.appendRows(rows - sheet.getMaxRows());
+        sheet.appendColumns(columns - sheet.getMaxColumns());
+        // from right to left in each row, so that splitting the row does not move the cells still to merge
+        merges.sort(Comparator.<Pair<Vector, Vector>>comparingInt(merge -> merge.first.getX())
+                .thenComparingInt(merge -> -merge.first.getY()));
+        for (Pair<Vector, Vector> merge : merges) {
+            sheet.getRange(merge.first.getX(), merge.first.getY(), merge.second.getX(), merge.second.getY()).merge();
         }
     }
 
@@ -318,6 +350,10 @@ class SheetParser {
             }
             sheet.setRangeValueUniform(positionX, 1, positionY, numberColumnsRepeated, value);
 
+            // before the style: setting a text removes the ISO date format
+            Range range = sheet.getRange(positionX, positionY, 1, numberColumnsRepeated);
+            readCellContent(instance, range, positionX, positionY);
+
             // ODF 1.3 part 3, 19.619: a cell's own style, else the row's default, else its column's
             Style style = stylesParser.getCellStyle(instance.getAttribValue("table:style-name"));
             if (style == null) style = rowDefaultStyles.get(sheet.getMaxRows() - 1);
@@ -332,11 +368,10 @@ class SheetParser {
                 }
             }
 
-            Range range = sheet.getRange(positionX, positionY, 1, numberColumnsRepeated);
-            readCellContent(instance, range, positionX, positionY);
             if (value != null || formula != null || rows != 1 || columns != 1 || range.getValue() != null
                     || range.getAnnotation() != null || (!longRun && instance.getAttribValue("table:style-name") != null)) {
-                lastContentRow = Math.max(lastContentRow, positionX + rows - 1);
+                boolean tooManyRows = (long) positionX + rows > MAX_ROWS; // then the merge is ignored
+                lastContentRow = Math.max(lastContentRow, tooManyRows ? positionX : positionX + rows - 1);
             }
             column = advance(column, numberColumnsRepeated);
         }
@@ -350,7 +385,8 @@ class SheetParser {
     }
 
     private void readCellContent(XmlReaderInstance cellReader, Range range, int row, int column) {
-        StringBuffer s = new StringBuffer();
+        StringBuilder s = new StringBuilder();
+        List<LinkedValue> links = new ArrayList<>();
         boolean firstTextElement = true;
 
         XmlReaderInstance textElement;
@@ -367,26 +403,40 @@ class SheetParser {
             if (firstTextElement) firstTextElement = false;
             else s.append("\n");
 
-            XmlReaderInstance spanElement;
-            while ((spanElement = textElement.nextElement("text:s", "text:tab", "text:line-break", XmlReaderInstance.CHARACTERS)) != null) {
-                if (spanElement.getTag().equals("text:s")) {
-                    int num = tryParseTextCAttribute(spanElement);
-                    while (num-- > 0) s.append(" ");
-                } else if (spanElement.getTag().equals("text:tab")) {
-                    int num = tryParseTextCAttribute(spanElement);
-                    while (num-- > 0) s.append("\t");
-                } else if (spanElement.getTag().equals("text:line-break")) {
-                    s.append("\n");
-                }
-
-                String spanContent = spanElement.getContent();
-                if (spanContent != null) s.append(spanContent);
-            }
+            readCellText(textElement, s, links);
         }
 
         Object value = range.getValue();
         if (s.length() > 0 && (value == null || value instanceof String)) {
             range.setValue(s.toString());
+            // a number keeps its type instead: a linked value is always text
+            if (!links.isEmpty()) range.setLinkedValues(links);
+        }
+    }
+
+    private void readCellText(XmlReaderInstance element, StringBuilder s, List<LinkedValue> links) {
+        XmlReaderInstance spanElement;
+        while ((spanElement = element.nextElement("text:s", "text:tab", "text:line-break", "text:a",
+                XmlReaderInstance.CHARACTERS)) != null) {
+            if (spanElement.getTag().equals("text:a")) {
+                int start = s.length();
+                readCellText(spanElement, s, links);
+                String href = spanElement.getAttribValue("xlink:href");
+                if (href != null) links.add(LinkedValue.ofHref(s.substring(start), href));
+                continue;
+            }
+            if (spanElement.getTag().equals("text:s")) {
+                int num = tryParseTextCAttribute(spanElement);
+                while (num-- > 0) s.append(" ");
+            } else if (spanElement.getTag().equals("text:tab")) {
+                int num = tryParseTextCAttribute(spanElement);
+                while (num-- > 0) s.append("\t");
+            } else if (spanElement.getTag().equals("text:line-break")) {
+                s.append("\n");
+            }
+
+            String spanContent = spanElement.getContent();
+            if (spanContent != null) s.append(spanContent);
         }
     }
 
