@@ -367,6 +367,9 @@ public final class Style implements Cloneable {
      *     <li>{@code 0.00%} for percentages.</li>
      *     <li>{@code #,##0.00 [$EUR-es-ES]} and {@code $0.00} for currencies.</li>
      *     <li>{@code YYYY-MM-DD}, {@code D MMMM YYYY} and {@code DD/MM/YY HH:MM} for dates.</li>
+     *     <li>{@code [$-th-TH][~buddhist]D MMMM YYYY} for dates in a language and a calendar, and
+     *     {@code [$-ja-JP][~gengou]GGGYY.M.D} with the name of the era.
+     *     The calendar is ignored if the language does not use it.</li>
      *     <li>{@code HH:MM:SS}, {@code H:MM AM/PM} and {@code [HH]:MM} for times and durations.</li>
      *     <li>{@code 0.00;[RED]-0.00}, with a section for each kind of value: positive, negative, zero and text.</li>
      * </ul>

@@ -19,6 +19,8 @@ public class DataFormatTest {
                 {"0,"}, {"#,##0.0,,"}, {"0.00E+00"}, {"0E-0"}, {"0%"}, {"0.00 %"}, {"0.0 \"kg\""}, {"General \"kg\""},
                 {"[$\u20AC-es-ES]#,##0.00"}, {"#,##0.00 [$\u20AC]"}, {"[$US-Dollar] 0"}, {"BOOLEAN"},
                 {"YYYY-MM-DD"}, {"DD/MM/YY"}, {"D.M.YYYY"}, {"DDDD, D MMMM YYYY"}, {"[$-de-AT]DDD MMM"},
+                {"[$-th-TH][~buddhist]D MMMM YYYY"}, {"HH:MM [~jewish]DDDD D/M/YY"}, {"[~ROC]YYYY;0"}, {"YYYY [~buddhist]YYYY [~gregorian]YYYY"},
+                {"[$-ja-JP][~gengou]GGGYY\"\u5E74\"M\"\u6708\"D\"\u65E5\""}, {"G YYYY"}, {"[~a-1]YYYY"},
                 {"DD/MM/YYYY HH:MM:SS"}, {"MM/DD HH:MM"}, {"HH:MM"}, {"MM:SS.00"}, {"H:MM AM/PM"}, {"[HH]:MM:SS"}, {"[MM]:SS"},
                 {"0.00;[RED]-0.00"}, {"0;-0;\"zero\""}, {"0;-0;0;@"}, {"0;;"}, {"[>=100]0;[<50]-0.0;0.00"}, {"[<>5]0;0.0"},
                 {"[BLUE]0"}, {"* 0.00"}, {"\"a;b]\"0\\\"\"%\""},
@@ -41,7 +43,7 @@ public class DataFormatTest {
     public Object[][] equivalentCodes() {
         return new Object[][]{
                 {"yyyy-mm-dd", "YYYY-MM-DD"}, {"0.0\" kg\"", "0.0 \"kg\""}, {"[>=100]0;[<0]-0.0;0.00", "[>=100]0;-0.0;0.00"}, {"hh:mm am/pm", "HH:MM AM/PM"}, {"$0.00", "[$$]0.00"},
-                {"[$\u20AC-407] 0", "[$\u20AC] 0"}, {"0.0\\k\\g", "0.0\"kg\""}, {"0_)", "0 "}, {"[Red]0", "[RED]0"},
+                {"[$\u20AC-407] 0", "[$\u20AC] 0"}, {"0.0\\k\\g", "0.0\"kg\""}, {"0_)", "0 "}, {"[~a][~gengou]GGYY", "[~gengou]GYY"}, {"[Red]0", "[RED]0"},
                 {"[>=0]0;0.0", "0;0.0"}, {"#,##0;-#,##0", "#,##0;-#,##0"}, {"general", null}, {null, null},
         };
     }
@@ -62,7 +64,7 @@ public class DataFormatTest {
         return new Object[][]{
                 {""}, {"abc"}, {"0 0"}, {"0.0.0"}, {"0."}, {"0. "}, {"0#"}, {"\"open"}, {"[open"}, {"[what]0"}, {"0\\"}, {"# ?/?"},
                 {"0;0;0;0;0"}, {"0;[>5]0"}, {"0;@"}, {"0;0;0;0"}, {"%"}, {"0%%"}, {"MMMMMM"}, {"HH:[MM]"}, {"0 YYYY"},
-                {"[$-407]MMMM"}, {"##0.0E+0"},
+                {"[$-407]MMMM"}, {"##0.0E+0"}, {"[~buddhist]0"}, {"[~buddhist]HH:MM"}, {"[~]YYYY"}, {"[~a b]YYYY"}, {"YYYY [~buddhist]"}, {"GGGG"},
         };
     }
 
@@ -89,10 +91,16 @@ public class DataFormatTest {
                         "0.00[$\u20AC];[RED]-0.00 [$\u20AC-es-ES]"},
                 {"<number:time-style style:name=\"N\" number:truncate-on-overflow=\"false\"><number:hours/><number:text>:</number:text>"
                         + "<number:minutes number:style=\"long\"/></number:time-style>", "[H]:MM"},
+                {"<number:date-style style:name=\"N\" number:language=\"th\" number:country=\"TH\">"
+                        + "<number:month number:calendar=\"buddhist\"/><number:text>/</number:text>"
+                        + "<number:year number:style=\"long\" number:calendar=\"buddhist\"/></number:date-style>",
+                        "[$-th-TH][~buddhist]M/YYYY"},
                 // without a code: they are left out, and the styles after them are still read
                 {"<number:number-style style:name=\"N\"><number:fraction number:min-numerator-digits=\"1\"/></number:number-style>", null},
                 {"<number:number-style style:name=\"N\"><number:number number:decimal-places=\"2000000000\"/></number:number-style>", null},
                 {"<number:time-style style:name=\"N\"><number:minutes/></number:time-style>", null},
+                {"<number:date-style style:name=\"N\"><number:year number:calendar=\"buddhist\"/><number:text>/</number:text>"
+                        + "<number:year/></number:date-style>", null},
                 {"<number:number-style style:name=\"N\">" + NUMBER
                         + "<style:map style:condition=\"value()&gt;0\" style:apply-style-name=\"missing\"/></number:number-style>", null},
         };
@@ -140,6 +148,17 @@ public class DataFormatTest {
         Range loaded = OdsBuilder.roundTrip(sheet).getRange(0, 0);
         assertEquals(loaded.getStyle().getDataStyle(), "D MMMM YYYY");
         assertEquals(loaded.getValue(), LocalDate.of(2026, 12, 23));
+    }
+
+    @Test
+    public void anEraIsADate() throws IOException {
+        Sheet sheet = new Sheet("A", 1, 1);
+        Style style = new Style();
+        style.setDataStyle("G");
+        sheet.getRange(0, 0).setStyle(style);
+
+        String content = OdsBuilder.readEntry(OdsBuilder.save(sheet), "content.xml");
+        assertTrue(content.contains("<number:date-style"), content);
     }
 
     @Test

@@ -2,6 +2,8 @@ package com.github.miachm.sods;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -965,6 +967,26 @@ public class Range {
     }
 
     /**
+     * Determines if every cell of this range is hidden under a merge.
+     * The top-left cell of a merge is not covered. Reading a covered cell returns the content of the top-left cell.
+     *
+     * @return True if the range has only covered cells, false if it has no cells
+     */
+    public boolean isCovered()
+    {
+        for (int row = getRow(); row <= getLastRow(); row++) {
+            for (int column = getColumn(); column <= getLastColumn(); column++) {
+                Cell cell = sheet.readCell(row, column);
+                GroupCell group = cell != null ? cell.getGroup() : null;
+                if (group == null || group.getCord().equals(new Vector(row, column))) {
+                    return false;
+                }
+            }
+        }
+        return getNumValues() > 0;
+    }
+
+    /**
      * Iterates over the cells in this range, in row-major order and execute a lambda for each cell.
      * @param consumer The consumer to be called for each cell.
      */
@@ -973,14 +995,20 @@ public class Range {
     }
 
     /**
-     * Add a linked value for all the cells in this range.
+     * Add a linked value for all the cells in this range. Merged cells get it once.
      *
      * @param linkedValue The linked value to be added
      *
      * @see LinkedValue
      */
     public void addLinkedValue(LinkedValue linkedValue) {
-        iterateRangeUniform((cell, row, column) -> cell.addLinkedValue(linkedValue));
+        // every cell of a merge gives its top-left cell
+        Set<Cell> merges = Collections.newSetFromMap(new IdentityHashMap<>());
+        iterateRangeUniform((cell, row, column) -> {
+            if (cell.getGroup() == null || merges.add(cell)) {
+                cell.addLinkedValue(linkedValue);
+            }
+        });
     }
 
     /**

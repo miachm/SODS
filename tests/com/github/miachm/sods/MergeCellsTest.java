@@ -115,6 +115,36 @@ public class MergeCellsTest {
     }
 
     @Test
+    public void onlyTheCellsUnderAMergeAreCovered() throws Exception {
+        Sheet sheet = new Sheet("A", 3, 4);
+        sheet.getRange(0, 1, 2, 2).merge(); // B1:C2
+        assertEquals(coveredCells(sheet), "C1 B2 C2");
+        assertEquals(coveredCells(OdsBuilder.roundTrip(sheet)), "C1 B2 C2");
+        assertTrue(sheet.getRange(1, 1, 1, 2).isCovered()); // B2:C2
+        assertFalse(sheet.getRange(0, 1, 2, 2).isCovered()); // with the top-left cell
+        assertFalse(sheet.getRange(1, 2, 2, 1).isCovered()); // C3 is not merged
+        assertFalse(sheet.getRange(1, 2, 1, 2).isCovered()); // D2 is not merged
+        assertFalse(sheet.getRange(1, 1, 0, 0).isCovered()); // no cells
+
+        sheet.insertRowBefore(0);
+        assertEquals(coveredCells(sheet), "C2 B3 C3");
+        sheet.getDataRange().split();
+        assertEquals(coveredCells(sheet), "");
+    }
+
+    private static String coveredCells(Sheet sheet) {
+        StringBuilder result = new StringBuilder();
+        for (int row = 0; row < sheet.getMaxRows(); row++) {
+            for (int column = 0; column < sheet.getMaxColumns(); column++) {
+                if (sheet.getRange(row, column).isCovered()) {
+                    result.append((char) ('A' + column)).append(row + 1).append(' ');
+                }
+            }
+        }
+        return result.toString().trim();
+    }
+
+    @Test
     public void mergeEmptiesTheCoveredCells() {
         Sheet sheet = new Sheet("A", 3, 2);
         sheet.getRange(1, 0).setValue("x");
@@ -280,6 +310,57 @@ public class MergeCellsTest {
         }
         sheet.deleteColumn(2); // removes 10000 merges at once
         assertEquals("10,0 3x2", merges(sheet));
+    }
+
+    @Test
+    public void loadingAddsTheRowsAndColumnsOfMerges() throws Exception {
+        String wideMerge = "<table:table-row><table:table-cell table:number-columns-spanned=\"4\"/></table:table-row>";
+        Sheet sheet = loadMerges(wideMerge, "3x1", "2x1");
+        assertEquals("0,0 1x4 1,0 3x1 1,1 2x1", merges(sheet));
+        assertEquals(4, sheet.getMaxRows());
+        assertEquals(4, sheet.getMaxColumns());
+
+        sheet = loadMerges("", "3x2");
+        assertEquals("0,0 3x2", merges(sheet));
+        assertEquals("x", sheet.getRange(2, 1).getValue());
+        assertEquals("0,0 3x2", merges(saveAndLoad(sheet)));
+
+        // up to the sheet limits; the last merge is too much
+        assertEquals("0,0 1048576x1", merges(loadMerges("", "1048576x1", "2x1")));
+        assertEquals("0,0 1048570x1 0,1 2x1 0,2 2x1", merges(loadMerges("", "1048570x1", "2x1", "2x1", "3x1")));
+        assertEquals("0,0 2x1", merges(loadMerges("", "2x1", "1048576x1")));
+        assertEquals("0,0 1x16384", merges(loadMerges("", "1x16384")));
+    }
+
+    @Test
+    public void loadingIgnoresAMergeThatGoesTooFar() throws Exception {
+        for (String size : new String[]{"1048577x1", "1x16385", "61681x17", "262144x16384", "2147483647x2147483647"}) {
+            Sheet sheet = loadMerges("", size);
+            assertEquals("", merges(sheet));
+            assertEquals(1, sheet.getMaxRows());
+            assertEquals(1, sheet.getMaxColumns());
+            assertEquals("x", sheet.getRange(0, 0).getValue());
+        }
+        String emptyRows = "<table:table-row table:number-rows-repeated=\"20000\"><table:table-cell/></table:table-row>";
+        for (String size : new String[]{"1048576x1", "2147483647x1"}) {
+            Sheet sheet = loadMerges(emptyRows, size);
+            assertEquals("", merges(sheet));
+            assertEquals(20001, sheet.getMaxRows());
+            assertEquals("x", sheet.getRange(20000, 0).getValue());
+        }
+        assertEquals("", merges(loadMerges("", "1x1", "1x2147483647")));
+    }
+
+    /** Loads the rows, then a row where each cell has a merge of this size, such as 3x2 for 3 rows and 2 columns. */
+    private static Sheet loadMerges(String rows, String... sizes) throws Exception {
+        StringBuilder cells = new StringBuilder();
+        for (String size : sizes) {
+            String[] length = size.split("x");
+            cells.append("<table:table-cell office:value-type=\"string\" table:number-rows-spanned=\"").append(length[0])
+                    .append("\" table:number-columns-spanned=\"").append(length[1])
+                    .append("\"><text:p>x</text:p></table:table-cell>");
+        }
+        return OdsBuilder.load("", "", rows + "<table:table-row>" + cells + "</table:table-row>");
     }
 
     private static Sheet saveAndLoad(Sheet sheet) throws Exception {

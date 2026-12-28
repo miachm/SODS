@@ -98,11 +98,14 @@ class Cell extends TableField {
             linkedValues = new ArrayList<>(); // they were part of the old value
         }
         this.value = value;
+        boolean isText = Style.PLAIN_DATA_STYLE.equals(style.getDataStyle());
         if (value instanceof LocalDate) {
-            if (style.getDataStyle() == null) {
+            if (style.getDataStyle() == null || isText) { // the text format shows a date as a plain number
                 getStyle().setDataStyle(Style.ISO_DATE_DATA_STYLE);
             }
-        } else if (Style.ISO_DATE_DATA_STYLE.equals(style.getDataStyle())) {
+        } else if (Style.ISO_DATE_DATA_STYLE.equals(style.getDataStyle())
+                || (isText && !(value == null || value instanceof Number
+                || OfficeValueType.ofJavaType(value.getClass()) == OfficeValueType.STRING))) {
             getStyle().setDataStyle(null);
         }
     }
@@ -231,7 +234,7 @@ class Cell extends TableField {
     {
         GroupCell groupCell = getGroup();
         if (groupCell != null && groupCell.getCell() != this)
-            return 31 * groupCell.hashCode() + num_repeated; // a covered cell: hash only what equals() compares
+            return groupCell.hashCode(); // a covered cell has no content of its own; its row counts the repeats
 
         int result = value != null ? value.hashCode() : 0;
         result = 31 * result + (formula != null ? formula.hashCode() : 0);

@@ -7,6 +7,8 @@ import java.util.*;
 class SheetParser {
     private static final int BUGGED_COUNT = 10 * 1000;
     private static final int MAX_COLUMNS = 16384; // Excel's and LibreOffice's column limit
+    private static final int MAX_ROWS = 1048576; // and their row limit
+    private static final int MAX_ADDED_MERGE_CELLS = MAX_ROWS; // enough for one full column
     /** SODS's own limit on the characters text:c adds in one document. */
     private static final long MAX_REPEATED_CHARACTERS = 50 * 1000 * 1000;
     // start of the last run longer than BUGGED_COUNT; -1 if none
@@ -20,7 +22,7 @@ class SheetParser {
     private final ImageObjectRegistry imageObjectRegistry;
     private final NavigableMap<Integer, Style> columnDefaultStyles = new TreeMap<>();
     private final Map<Integer, Style> rowDefaultStyles = new HashMap<>();
-    private final Set<Pair<Vector, Vector>> groupCells = new HashSet<>();
+    private final Set<Pair<Vector, Vector>> groupCells = new LinkedHashSet<>();
     private final long[] repeatedCharacters; // shared by the sheets of one document
 
     public SheetParser(Sheet sheet, StylesParser stylesParser, SpreadSheet spread, OdsOptionParameters options,
@@ -114,11 +116,41 @@ class SheetParser {
             }
         }
 
-        for (Pair<Vector, Vector> pair : groupCells) {
-            Vector cord = pair.first;
-            Vector length = pair.second;
-            Range range = sheet.getRange(cord.getX(), cord.getY(), length.getX(), length.getY());
-            range.merge();
+        mergeCells();
+    }
+
+    /**
+     * Merges the cells. If a merge goes past the last row or column, the sheet grows, as in LibreOffice.
+     * Such a merge is ignored if it goes past the sheet limits, or if these merges cover too many cells.
+     */
+    private void mergeCells() {
+        int rows = sheet.getMaxRows();
+        int columns = sheet.getMaxColumns();
+        long cells = 0; // merging needs memory for every cell
+        List<Pair<Vector, Vector>> merges = new ArrayList<>();
+        for (Pair<Vector, Vector> merge : groupCells) {
+            Vector length = merge.second;
+            long endRow = (long) merge.first.getX() + length.getX();
+            long endColumn = (long) merge.first.getY() + length.getY();
+            if (endRow > sheet.getMaxRows() || endColumn > sheet.getMaxColumns()) {
+                long total = cells + (long) length.getX() * length.getY();
+                if (endRow > MAX_ROWS || endColumn > MAX_COLUMNS || total > MAX_ADDED_MERGE_CELLS) {
+                    logger().warning("Ignoring a merge that goes too far past the last row or column");
+                    continue;
+                }
+                cells = total;
+                rows = Math.max(rows, (int) endRow);
+                columns = Math.max(columns, (int) endColumn);
+            }
+            merges.add(merge);
+        }
+        sheet.appendRows(rows - sheet.getMaxRows());
+        sheet.appendColumns(columns - sheet.getMaxColumns());
+        // from right to left in each row, so that splitting the row does not move the cells still to merge
+        merges.sort(Comparator.<Pair<Vector, Vector>>comparingInt(merge -> merge.first.getX())
+                .thenComparingInt(merge -> -merge.first.getY()));
+        for (Pair<Vector, Vector> merge : merges) {
+            sheet.getRange(merge.first.getX(), merge.first.getY(), merge.second.getX(), merge.second.getY()).merge();
         }
     }
 
@@ -343,7 +375,8 @@ class SheetParser {
 
             if (value != null || formula != null || rows != 1 || columns != 1 || range.getValue() != null
                     || range.getAnnotation() != null || (!longRun && instance.getAttribValue("table:style-name") != null)) {
-                lastContentRow = Math.max(lastContentRow, positionX + rows - 1);
+                boolean tooManyRows = (long) positionX + rows > MAX_ROWS; // then the merge is ignored
+                lastContentRow = Math.max(lastContentRow, tooManyRows ? positionX : positionX + rows - 1);
             }
             column = advance(column, numberColumnsRepeated);
         }
