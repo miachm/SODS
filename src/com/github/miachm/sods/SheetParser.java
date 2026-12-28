@@ -524,7 +524,7 @@ class SheetParser {
         return n < 1 ? 1 : (int) n;
     }
 
-    /** The text:c count: 1 if missing, invalid or below 1, as LibreOffice reads it. */
+    /** The text:c count: 1 if missing, not a whole number or below 1. */
     private int tryParseTextCAttribute(XmlReaderInstance spanElement) {
         int num = 1;
         String attrib = spanElement.getAttribValue("text:c");
