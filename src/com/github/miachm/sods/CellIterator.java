@@ -128,9 +128,8 @@ class CellIterator {
         // splitting RLE runs so each logical cell maps to exactly one physical Cell.
         currentRow = acquireWritableRowAt(rowIndex, rowCursor);
         currentCell = acquireWritableLogicalCellAt(currentRow.cells, sheet.getMaxColumns(), columnIndex, colCursor);
-        GroupCell group = currentCell.getGroup();
-        if (group != null) {
-            currentCell = group.getCell();
+        if (currentCell.isCovered()) {
+            currentCell = new Cell(); // not in the sheet, so writes to a covered cell do nothing
         }
         currentPrepared = true;
     }
