@@ -8,8 +8,11 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLOutputFactory;
 
 /**
  * Spreadsheet is the base class for handle a Spreadsheet.
@@ -22,6 +25,34 @@ public class SpreadSheet implements Cloneable {
     private List<Sheet> sheets = new ArrayList<Sheet>();
     private MacroRegistry macroRegistry = new MacroRegistry();
     private String documentPassword;
+
+    /**
+     * Set where the StAX parsers used to read documents come from, instead of
+     * {@link XMLInputFactory#newInstance()}.
+     * <p>
+     * Only needed where that lookup fails or picks an unusable implementation, as can
+     * happen on Android when another library registers its own StAX provider.
+     * The setting is global: it applies to every spreadsheet loaded afterwards.
+     * <p>
+     * The supplier should return a new factory on each call, because SODS changes
+     * the properties of the factories it gets.
+     *
+     * @param supplier The source of factories, or null to restore the default
+     */
+    public static void setXmlInputFactory(Supplier<? extends XMLInputFactory> supplier) {
+        XmlFactories.setInput(supplier);
+    }
+
+    /**
+     * Set where the StAX writers used to save documents come from, instead of
+     * {@link XMLOutputFactory#newInstance()}. The setting is global.
+     *
+     * @param supplier The source of factories, or null to restore the default
+     * @see #setXmlInputFactory(Supplier)
+     */
+    public static void setXmlOutputFactory(Supplier<? extends XMLOutputFactory> supplier) {
+        XmlFactories.setOutput(supplier);
+    }
 
     /**
      * Create an empty spreadsheet

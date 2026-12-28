@@ -7,7 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 class XmlReaderEventImpl implements XmlReader {
-    private static XMLInputFactory inputFactory = XMLInputFactory.newInstance();
+    private final XMLInputFactory inputFactory = XmlFactories.newInputFactory();
     private XMLStreamReader reader = null;
 
     @Override
