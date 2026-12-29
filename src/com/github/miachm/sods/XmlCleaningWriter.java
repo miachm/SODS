@@ -4,7 +4,6 @@
 package com.github.miachm.sods;
 
 import javax.xml.namespace.NamespaceContext;
-import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 import java.io.OutputStream;
@@ -21,7 +20,7 @@ final class XmlCleaningWriter implements XMLStreamWriter {
 
     /** A UTF-8 writer to output. */
     static XMLStreamWriter create(OutputStream output) throws XMLStreamException {
-        return new XmlCleaningWriter(XMLOutputFactory.newInstance().createXMLStreamWriter(
+        return new XmlCleaningWriter(XmlFactories.newOutputFactory().createXMLStreamWriter(
                 new OutputStreamWriter(output, StandardCharsets.UTF_8)));
     }
 

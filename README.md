@@ -43,6 +43,11 @@ ODS means OpenDocument Spreadsheet. It's used in applications like LibreOffice o
 
 8
 
+### Does it work on Android?
+
+It is not officially supported, but it can work with a StAX library added.
+See [Android setup](FAQ.md#does-it-work-on-android).
+
 ### What is the motivation of this?
 I needed to generate ODS files in Java. I looked for libraries, but they are:
 

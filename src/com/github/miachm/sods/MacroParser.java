@@ -36,7 +36,7 @@ class MacroParser {
      * @return parsed {@link Macro}, or {@code null} if the document has no module element
      */
     static Macro parseModule(InputStream in) throws XMLStreamException {
-        XMLInputFactory factory = XMLInputFactory.newInstance();
+        XMLInputFactory factory = XmlFactories.newInputFactory();
         factory.setProperty(XMLInputFactory.IS_COALESCING, Boolean.TRUE);
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
         XMLStreamReader reader = factory.createXMLStreamReader(in);

@@ -23,7 +23,7 @@ class ManifestParser {
         if (manifestXml == null || manifestXml.length == 0) {
             return parser;
         }
-        XMLInputFactory factory = XMLInputFactory.newInstance();
+        XMLInputFactory factory = XmlFactories.newInputFactory();
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
         try {
             XMLStreamReader reader = factory.createXMLStreamReader(new ByteArrayInputStream(manifestXml));
