@@ -6,7 +6,7 @@ class SpreadsheetParser {
     private final OdsOptionParameters options;
     private final ChartObjectRegistry chartObjectRegistry;
     private final ImageObjectRegistry imageObjectRegistry;
-    private final long[] repeatedCharacters = {0}; // for the whole document, across XML entries
+    private final long[] repeatedCharacters = {0}; // for the whole document
 
     public SpreadsheetParser(StylesParser stylesParser, SpreadSheet spread, OdsOptionParameters options,
                               ChartObjectRegistry chartObjectRegistry,

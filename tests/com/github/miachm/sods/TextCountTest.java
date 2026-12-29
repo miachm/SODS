@@ -26,7 +26,7 @@ public class TextCountTest {
 
     @Test(expectedExceptions = NotAnOdsException.class)
     public void tooManyRepeatedCharactersAreRejected() throws Exception {
-        // 30,000 text:c="1000" in each of two XML entries: over the limit only when all are counted together
+        // 30,000 text:c="1000" in each of two sheets: over the limit only when both are counted together
         new SpreadSheet(new File("resources/textCountsTooLarge.ods"));
     }
 }
