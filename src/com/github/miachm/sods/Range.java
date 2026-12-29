@@ -2,8 +2,6 @@ package com.github.miachm.sods;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -11,6 +9,10 @@ import java.util.TreeSet;
 /**
  * A range represents a subset of a Sheet.
  * You use ranges for write/read content in a Sheet. It references a specific subset of the Sheet.
+ *
+ * <p>A merge holds its content in its top-left cell; its other cells are covered. Reading a covered cell returns
+ * the content of the top-left cell. Writing to or clearing a covered cell does nothing,
+ * so a write changes a merge only if its top-left cell is in the range.</p>
  */
 public class Range {
     private static final int MAX_PRINTABLE = 500;
@@ -1002,13 +1004,7 @@ public class Range {
      * @see LinkedValue
      */
     public void addLinkedValue(LinkedValue linkedValue) {
-        // every cell of a merge gives its top-left cell
-        Set<Cell> merges = Collections.newSetFromMap(new IdentityHashMap<>());
-        iterateRangeUniform((cell, row, column) -> {
-            if (cell.getGroup() == null || merges.add(cell)) {
-                cell.addLinkedValue(linkedValue);
-            }
-        });
+        iterateRangeUniform((cell, row, column) -> cell.addLinkedValue(linkedValue));
     }
 
     /**

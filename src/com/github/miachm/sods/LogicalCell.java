@@ -2,7 +2,7 @@ package com.github.miachm.sods;
 
 /**
  * Abstract out a cell in a spreadsheet.
- * 
+ * Writes to a covered cell of a merge do nothing, as in {@link Range}.
  */
 public class LogicalCell {
     private final CellIterator iterator;

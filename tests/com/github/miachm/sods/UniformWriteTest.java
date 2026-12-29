@@ -52,15 +52,4 @@ public class UniformWriteTest {
         assertNull(sheet.getRange(0, 0).getValue());
         assertEquals(sheet.getRange(1, 999).getValue(), "x");
     }
-
-    @Test
-    public void writingACoveredCellChangesTheTopLeftCell() {
-        Sheet sheet = new Sheet("A", 3, 3);
-        sheet.getRange(0, 0, 2, 2).merge();
-        sheet.getRange(1, 1, 2, 2).setValue("x");
-        sheet.getRange(0, 0, 2, 2).split();
-        assertEquals(sheet.getRange(0, 0).getValue(), "x");
-        assertNull(sheet.getRange(1, 1).getValue());
-        assertEquals(sheet.getRange(2, 2).getValue(), "x");
-    }
 }

@@ -1083,7 +1083,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
      * Applies a mutation once per <em>physical</em> {@link Cell} RLE block in the range
      * (not once per logical row/column). Blocks are split only where the range starts or ends,
      * so repeated rows and columns inside the range stay repeated. The consumer gets the position of
-     * the first cell of the block, and can get the top-left cell of a merge several times.
+     * the first cell of the block. Covered cells are skipped.
      */
     void iterateCellsForUniformWriting(int rowStart, int numRows, int colStart, int numCols, RangeIterator consumer) {
         if (numRows <= 0 || numCols <= 0) {
@@ -1106,8 +1106,8 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
         int relColumn = -colStart; // negative before the range
         for (int i = 0; relColumn < numCols; i++) {
             Cell cell = blockAt(row.cells, Cell::new, i, relColumn < 0 ? -relColumn : numCols - relColumn);
-            if (relColumn >= 0) {
-                consumer.call(cell.getGroup() != null ? cell.getGroup().getCell() : cell, relRow, relColumn);
+            if (relColumn >= 0 && !cell.isCovered()) {
+                consumer.call(cell, relRow, relColumn);
             }
             relColumn += cell.num_repeated;
         }
@@ -1128,7 +1128,7 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     }
 
     /**
-     * Visits each logical cell in a rectangle for mutation, advancing through the row/column
+     * Visits each logical cell in a rectangle for mutation, except covered cells, advancing through the row/column
      * RLE lists with a cursor. This avoids {@link #getCell(int, int)} which calls
      * {@link #getIndexDelete(List, int)} from scratch for every coordinate; after repeated
      * splits that becomes O(n²) for n rows.
@@ -1159,8 +1159,9 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
                 cellEntry = cells.get(cursor.index);
             }
 
-            Cell actual = cellEntry.getGroup() != null ? cellEntry.getGroup().getCell() : cellEntry;
-            consumer.call(actual, relRow, c - colStart);
+            if (!cellEntry.isCovered()) {
+                consumer.call(cellEntry, relRow, c - colStart);
+            }
             cursor.index++;
             cursor.begin = c + 1;
         }
@@ -1169,7 +1170,9 @@ public class Sheet implements Cloneable,Comparable<Sheet> {
     private boolean handleUniformWriteFastPaths(int rowStart, int numRows, int colStart, int numCols, RangeIterator consumer) {
         if (numRows == 1 && numCols == 1) {
             Cell cell = getCell(rowStart, colStart);
-            consumer.call(cell.getGroup() != null ? cell.getGroup().getCell() : cell, 0, 0);
+            if (!cell.isCovered()) {
+                consumer.call(cell, 0, 0);
+            }
             return true;
         }
         if (numRows == 1 && rowStart == this.numRows - 1) { // loading writes the last row, which must not search from the top

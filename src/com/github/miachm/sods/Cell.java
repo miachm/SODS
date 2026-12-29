@@ -42,6 +42,11 @@ class Cell extends TableField {
         this.group = group;
     }
 
+    /** True for every cell of a merge except its top-left cell, which holds the content. */
+    boolean isCovered() {
+        return group != null && group.getCell() != this;
+    }
+
     Style getStyle()
     {
         if (style.isDefault())
