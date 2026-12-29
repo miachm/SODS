@@ -25,6 +25,10 @@ final class OdsBuilder {
 
     /** Loads a file with these named styles, automatic styles and table content. */
     static Sheet load(String styles, String automaticStyles, String table) throws IOException {
+        return new SpreadSheet(new ByteArrayInputStream(build(styles, automaticStyles, table))).getSheet(0);
+    }
+
+    static byte[] build(String styles, String automaticStyles, String table) throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(buffer)) {
             addEntry(zip, "mimetype", "application/vnd.oasis.opendocument.spreadsheet");
@@ -35,7 +39,7 @@ final class OdsBuilder {
                     + "<table:table table:name=\"A\">" + table + "</table:table>"
                     + "</office:spreadsheet></office:body></office:document-content>");
         }
-        return new SpreadSheet(new ByteArrayInputStream(buffer.toByteArray())).getSheet(0);
+        return buffer.toByteArray();
     }
 
     static byte[] save(Sheet sheet) throws IOException {
