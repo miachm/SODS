@@ -38,6 +38,7 @@ class MacroParser {
     static Macro parseModule(InputStream in) throws XMLStreamException {
         XMLInputFactory factory = XMLInputFactory.newInstance();
         factory.setProperty(XMLInputFactory.IS_COALESCING, Boolean.TRUE);
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
         XMLStreamReader reader = factory.createXMLStreamReader(in);
         try {
             String name = null;
