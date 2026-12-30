@@ -9,6 +9,8 @@ class SheetParser {
     private static final int MAX_COLUMNS = 16384; // Excel's and LibreOffice's column limit
     private static final int MAX_ROWS = 1048576; // and their row limit
     private static final int MAX_ADDED_MERGE_CELLS = MAX_ROWS; // enough for one full column
+    /** SODS's own limit on the characters text:c adds in one document. */
+    private static final long MAX_REPEATED_CHARACTERS = 50 * 1000 * 1000;
     // start of the last run longer than BUGGED_COUNT; -1 if none
     private int lastLongRunStart;
     private int lastContentRow;
@@ -21,9 +23,12 @@ class SheetParser {
     private final NavigableMap<Integer, Style> columnDefaultStyles = new TreeMap<>();
     private final Map<Integer, Style> rowDefaultStyles = new HashMap<>();
     private final Set<Pair<Vector, Vector>> groupCells = new LinkedHashSet<>();
+    private final long[] repeatedCharacters; // shared by the sheets of one document
 
     public SheetParser(Sheet sheet, StylesParser stylesParser, SpreadSheet spread, OdsOptionParameters options,
-                       ChartObjectRegistry chartObjectRegistry, ImageObjectRegistry imageObjectRegistry) {
+                       ChartObjectRegistry chartObjectRegistry, ImageObjectRegistry imageObjectRegistry,
+                       long[] repeatedCharacters) {
+        this.repeatedCharacters = repeatedCharacters;
         this.sheet = sheet;
         this.stylesParser = stylesParser;
         this.spread = spread;
@@ -429,8 +434,7 @@ class SheetParser {
                 int num = tryParseTextCAttribute(spanElement);
                 while (num-- > 0) s.append(" ");
             } else if (spanElement.getTag().equals("text:tab")) {
-                int num = tryParseTextCAttribute(spanElement);
-                while (num-- > 0) s.append("\t");
+                s.append("\t"); // text:c is for text:s only
             } else if (spanElement.getTag().equals("text:line-break")) {
                 s.append("\n");
             }
@@ -520,17 +524,27 @@ class SheetParser {
         return n < 1 ? 1 : (int) n;
     }
 
+    /** The spaces of a text:s: one if text:c is missing (ODF 1.3 part 3, 19.768) or invalid (3.17); 0 is valid. */
     private int tryParseTextCAttribute(XmlReaderInstance spanElement) {
-        int num = 1;
+        long num = 1;
         String attrib = spanElement.getAttribValue("text:c");
         if (attrib != null && !attrib.isEmpty()) {
             try {
-                num = Integer.parseInt(attrib);
+                num = Long.parseLong(attrib.trim());
             } catch (NumberFormatException e) {
+                num = -1;
+            }
+            if (num < 0) {
                 logger().warning("Invalid number of characters: " + attrib);
+                num = 1;
             }
         }
-        return num;
+        if (num > MAX_REPEATED_CHARACTERS - repeatedCharacters[0]) {
+            throw new NotAnOdsException("Too many repeated characters (text:c): more than "
+                    + MAX_REPEATED_CHARACTERS);
+        }
+        repeatedCharacters[0] += num;
+        return (int) num;
     }
 
     private java.util.logging.Logger logger() {

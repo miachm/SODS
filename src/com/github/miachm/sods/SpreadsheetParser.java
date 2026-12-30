@@ -6,6 +6,7 @@ class SpreadsheetParser {
     private final OdsOptionParameters options;
     private final ChartObjectRegistry chartObjectRegistry;
     private final ImageObjectRegistry imageObjectRegistry;
+    private final long[] repeatedCharacters = {0}; // for the whole document
 
     public SpreadsheetParser(StylesParser stylesParser, SpreadSheet spread, OdsOptionParameters options,
                               ChartObjectRegistry chartObjectRegistry,
@@ -32,7 +33,7 @@ class SpreadsheetParser {
                     options.getLogger().info("Loading sheet " + currentSheetIndex + ": '" + name + "'");
                     Sheet sheet = new Sheet(name, 0, 0);
                     SheetParser sheetParser = new SheetParser(sheet, stylesParser, spread, options,
-                            chartObjectRegistry, imageObjectRegistry);
+                            chartObjectRegistry, imageObjectRegistry, repeatedCharacters);
                     sheetParser.parseSheet(tableInstance);
                     spread.appendSheet(sheet);
                 } else {
