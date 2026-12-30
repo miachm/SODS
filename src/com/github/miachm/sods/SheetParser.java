@@ -524,23 +524,27 @@ class SheetParser {
         return n < 1 ? 1 : (int) n;
     }
 
-    /** The text:c count: 1 if missing, not a whole number or below 1. */
+    /** The spaces of a text:s: one if text:c is missing (ODF 1.3 part 3, 19.768) or invalid (3.17); 0 is valid. */
     private int tryParseTextCAttribute(XmlReaderInstance spanElement) {
-        int num = 1;
+        long num = 1;
         String attrib = spanElement.getAttribValue("text:c");
         if (attrib != null && !attrib.isEmpty()) {
             try {
-                num = Math.max(1, Integer.parseInt(attrib.trim()));
+                num = Long.parseLong(attrib.trim());
             } catch (NumberFormatException e) {
+                num = -1;
+            }
+            if (num < 0) {
                 logger().warning("Invalid number of characters: " + attrib);
+                num = 1;
             }
         }
-        repeatedCharacters[0] += num;
-        if (repeatedCharacters[0] > MAX_REPEATED_CHARACTERS) {
+        if (num > MAX_REPEATED_CHARACTERS - repeatedCharacters[0]) {
             throw new NotAnOdsException("Too many repeated characters (text:c): more than "
                     + MAX_REPEATED_CHARACTERS);
         }
-        return num;
+        repeatedCharacters[0] += num;
+        return (int) num;
     }
 
     private java.util.logging.Logger logger() {
