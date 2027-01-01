@@ -8,7 +8,10 @@ import org.testng.annotations.Test;
 import java.io.File;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertNull;
+import static org.testng.Assert.assertTrue;
 
 public class CellReadTest {
 
@@ -38,6 +41,43 @@ public class CellReadTest {
 
         sheet.getRange(5, 2).setValue("y");
         assertEquals(sheet.getRange(5, 2).getValue(), "y");
+    }
+
+    @Test
+    public void stylesOfUnstoredCellsAreDefault() {
+        Sheet sheet = new Sheet("A", 1000, 3);
+        sheet.getRange(1, 1).setFontBold(true);
+        int storedRows = sheet.getRowsInternal().size();
+
+        Style[][] styles = sheet.getDataRange().getStyles();
+        for (int row = 0; row < 1000; row++) {
+            for (int column = 0; column < 3; column++) {
+                assertEquals(styles[row][column], sheet.getRange(row, column).getStyle());
+            }
+        }
+        assertTrue(styles[1][1].isBold());
+        assertEquals(sheet.getRowsInternal().size(), storedRows);
+    }
+
+    @Test
+    public void stylesOfUnstoredCellsAreCopies() {
+        Sheet sheet = new Sheet("A", 2, 2);
+        Style[][] styles = sheet.getDataRange().getStyles();
+        styles[0][0].setBold(true);
+        assertFalse(styles[0][1].isBold());
+        assertFalse(styles[1][0].isBold());
+        assertFalse(sheet.getRange(0, 0).getStyle().isBold());
+    }
+
+    @Test
+    public void everyStyleOfALoadedFileIsRead() throws Exception {
+        for (Sheet sheet : new SpreadSheet(new File("resources/repeatedRows.ods")).getSheets()) {
+            for (Style[] row : sheet.getDataRange().getStyles()) {
+                for (Style style : row) {
+                    assertNotNull(style);
+                }
+            }
+        }
     }
 
     @Test

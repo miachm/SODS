@@ -68,7 +68,7 @@ public class Range {
 
         dest.setValues(getValues());
         dest.setFormulas(getFormulas());
-        dest.setStyles(getStyles());
+        dest.setStyles(getStoredStyles());
         dest.setAnnotations(getAnnotations());
     }
 
@@ -257,9 +257,22 @@ public class Range {
     /**
      * Returns the rectangular grid of formating styles for this range.
      * It's safe to manipulate the Styles objects since they are copies of the original ones
-     * @return A two-dimensional array of values. It can not be null
+     * @return A two-dimensional array of values. It can not be null, and neither can its entries
      */
     public Style[][] getStyles() {
+        Style[][] arr = getStoredStyles();
+        for (Style[] row : arr) {
+            for (int i = 0; i < row.length; i++) {
+                if (row[i] == null) {
+                    row[i] = new Style();
+                }
+            }
+        }
+        return arr;
+    }
+
+    /** Like getStyles, but cells that are not stored are null. setStyles gives those the default style. */
+    private Style[][] getStoredStyles() {
         Style[][] arr = new Style[getNumRows()][getNumColumns()];
         iterateRangeReadOnly((cell, row, column) ->  arr[row][column] = cell.getStyleCopy());
         return arr;
